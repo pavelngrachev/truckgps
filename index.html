@@ -13,6 +13,11 @@
 <style>
   :root{--bg:#14181c;--panel:#1d2329;--line:#323b44;--text:#eef2f5;--mute:#9aa7b2;--accent:#ffb000}
   *{box-sizing:border-box}
+  :root{--sb:env(safe-area-inset-bottom,0px)}
+  @media (display-mode:standalone){:root{--sb:0px}}
+  .sa{--sb:0px}
+  .sa #info,.sa #info.route{border-radius:42px;padding-left:28px !important;padding-right:28px !important}
+  @media (display-mode:standalone){#info,#info.route{border-radius:42px;padding-left:28px !important;padding-right:28px !important}}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,"Segoe UI",sans-serif}
   html,body{overflow:hidden;position:fixed;width:100%;height:100%;overscroll-behavior:none}
   #map{position:absolute;inset:0;touch-action:none !important}
@@ -21,7 +26,7 @@
   /* search panel (top) */
   .top{position:absolute;z-index:1200;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px;pointer-events:none}
   .search{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;display:none;flex-direction:column;gap:6px}
-  .search.open{display:flex;position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);border:2px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
+  .search.open{display:flex;position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:calc(var(--sb) + 8px);border:2px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
   .phead{display:flex;justify-content:space-between;align-items:center}
   .phead b{font-size:19px}
   .phead button{padding:8px 14px;border:0;border-radius:8px;background:var(--line);color:var(--text);font-size:15px;font-weight:600}
@@ -65,14 +70,14 @@
   /* button zones around the edges */
   .zone{position:absolute;z-index:1000;display:flex;gap:8px;pointer-events:none}
   .zone>*{pointer-events:auto}
-  #colR,#colL{top:calc(env(safe-area-inset-top,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);flex-direction:column}
+  #colR,#colL{top:calc(env(safe-area-inset-top,0px) + 8px);bottom:calc(var(--sb) + 8px);flex-direction:column}
   #colR{right:8px}
   #colL{left:8px}
   #rowT,#rowB{height:60px;flex-direction:row;justify-content:center}
   #rowT{left:80px;right:80px}
   #rowB{left:8px;right:8px}
   #rowT{top:calc(env(safe-area-inset-top,0px) + 8px)}
-  #rowB{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+  #rowB{bottom:calc(var(--sb) + 8px)}
   .fab{position:relative;flex:none;width:64px;height:60px;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--text);font-size:19px;font-weight:500;line-height:1.1;padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center}
   .fab small{display:block;font-size:11px;font-weight:600;color:var(--mute);margin-top:1px}
   .fab i{display:none;position:absolute;left:5px;top:2px;font-size:10px;font-style:normal;font-weight:600;color:var(--mute)}
@@ -116,7 +121,7 @@
   #speedVal{font-size:26px;font-weight:700;min-width:96px}
   #speedPop .done{width:100%;padding:12px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
 
-  #info{position:absolute;z-index:1000;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);height:calc(var(--bh,60px)*2 + 8px);background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:0 14px;font-size:19px;font-weight:500;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  #info{position:absolute;z-index:1000;left:8px;right:8px;bottom:calc(var(--sb) + 8px);height:calc(var(--bh,60px)*2 + 8px);background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:0 14px;font-size:19px;font-weight:500;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
   #info small{display:block;font-weight:500;color:var(--mute);font-size:14px;line-height:1.25}
   #info.route{flex-direction:column;align-items:flex-start;justify-content:center;padding:0 14px;font-size:19px;font-weight:500}
   #info.route .ln{display:flex;justify-content:flex-start;align-items:baseline;column-gap:.28em;line-height:1.04;height:1.04em;white-space:nowrap;letter-spacing:-.01em}
@@ -130,8 +135,8 @@
   #turn .ar{font-size:54px;line-height:1;color:var(--accent);font-weight:400}
   #turn .d{font-size:30px;font-weight:500;margin-top:2px;white-space:nowrap}
   #turn .t{flex:1;font-size:24px;font-weight:500;line-height:1.2;min-width:0;overflow:hidden}
-  #wxPop{left:calc(var(--bh,60px) + 16px) !important;right:calc(var(--bh,60px) + 16px) !important;bottom:calc(env(safe-area-inset-bottom,0px) + var(--bh,60px)*2 + 24px) !important}
-  #trkPop,#wxPop,#setPop,#infoPop,#tripPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(env(safe-area-inset-bottom,0px) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
+  #wxPop{left:calc(var(--bh,60px) + 16px) !important;right:calc(var(--bh,60px) + 16px) !important;bottom:calc(var(--sb) + var(--bh,60px)*2 + 24px) !important}
+  #trkPop,#wxPop,#setPop,#infoPop,#tripPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(var(--sb) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
   #trkPop.open,#wxPop.open,#setPop.open,#infoPop.open,#tripPop.open{display:flex}
   .seg{display:flex;gap:6px;flex-wrap:wrap}
   .seg button{flex:1 1 auto;padding:9px 8px;font-size:14px;font-weight:700;border:2px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)}
@@ -143,7 +148,7 @@
   #trkList .mapb{flex:none;border:0;border-radius:8px;background:var(--line);color:var(--text);padding:9px 11px;font-size:13px;font-weight:600}
   #trkClose,#setClose,#infoClose,#tripClose,#tripReset{width:100%;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
   #map.rot{transition:transform .6s linear}
-  #attr{position:fixed;left:80px;right:80px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
+  #attr{position:fixed;left:80px;right:80px;bottom:calc(var(--sb) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
   .arw{width:30px;height:30px}
   @keyframes blk{0%,49.99%{opacity:1}50%,100%{opacity:0}}
   .flash{animation:blk 1s infinite}
@@ -223,6 +228,8 @@
     <input id="homeAddr" placeholder="Home address (stays only on this phone)" autocomplete="off" spellcheck="false" style="margin-top:8px">
     <input id="homeFace" placeholder="Porch faces, degrees (empty = auto)" inputmode="numeric" autocomplete="off" style="margin-top:8px">
     <div class="note" id="homeNote"></div>
+    <textarea id="bkTxt" rows="2" placeholder="Backup: paste saved text here and tap Restore" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font-size:14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-family:inherit"></textarea>
+    <div style="display:flex;gap:8px;margin-top:6px"><button id="bkCopy" style="flex:1;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)">Copy backup</button><button id="bkRestore" style="flex:1;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)">Restore</button></div>
     <div class="note" id="routeNote"></div>
   <div class="row"><button id="clear" class="alt">Clear route</button></div>
   <button id="setClose">Close</button>
@@ -231,6 +238,8 @@
 <div class="pop" id="infoPop">
   <div class="note" id="infoHead">Information (live)</div>
   <div id="infoList"></div>
+  <textarea id="noteTxt" rows="3" placeholder="Note for Claude: tap here, then the microphone on the keyboard, and say what to change" style="width:100%;box-sizing:border-box;margin:8px 0 6px;padding:10px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-family:inherit"></textarea>
+  <div style="display:flex;gap:8px;margin-bottom:8px"><button id="noteSave" style="flex:1;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:#e5484d;color:#fff">Save note</button><button id="noteCopy" style="flex:1;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)">Copy all (0)</button><button id="noteClear" style="padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)">Clear</button></div>
   <button id="infoClose">Close</button>
 </div>
 
@@ -261,8 +270,9 @@
   var layer=document.getElementById('btnLayer'), zR=document.getElementById('colR'), zL=document.getElementById('colL');
   var done=document.getElementById('editDone'), body=document.body;
   var GAP=8, W=64, BW=52;
+  if(window.navigator.standalone) document.documentElement.classList.add('sa');
   var rr=zR.getBoundingClientRect();
-  var NN=Math.max(8,Math.min(11,Math.floor((rr.height+8)/52)));
+  var NN=Math.max(9,Math.min(11,Math.floor((rr.height+8)/52)));
   var n=Math.max(7,NN-4);
 
   var specsR={
@@ -333,6 +343,7 @@
   var slots=[];
   function geom(){
     var a=zR.getBoundingClientRect(), c=zL.getBoundingClientRect();
+    NN = Math.max(9,Math.min(11,Math.floor((a.height+8)/52)));
     var h=(a.height-(NN-1)*GAP)/NN, y0=a.top+2*(h+GAP);
     slots=[]; BW=h;
     for(var i=0;i<n;i++) slots.push({x:a.right-BW,y:y0+i*(h+GAP),h:h});
@@ -354,6 +365,10 @@
   }
   function placeAll(){ geom(); order.forEach(function(b,i){place(b,i)}); }
   layer.classList.add('notrans'); placeAll(); void layer.offsetHeight; layer.classList.remove('notrans');
+  function relayout(){ layer.classList.add('notrans'); var d=layer.querySelector('.drag'); geom(); order.forEach(function(b,i){ if(b!==d) place(b,i) }); void layer.offsetHeight; layer.classList.remove('notrans'); }
+  [200,700,1500,3000].forEach(function(t){ setTimeout(relayout,t) });
+  window.addEventListener('pageshow',relayout); window.addEventListener('orientationchange',function(){ setTimeout(relayout,300) });
+  if(window.visualViewport) window.visualViewport.addEventListener('resize',relayout);
   window.addEventListener('resize',function(){
     layer.classList.add('notrans');
     var dragging=layer.querySelector('.drag');
@@ -813,7 +828,7 @@
   }
   function loadHomeWx(){
     if(!homeLoc || homeBusy) return;
-    homeBusy = true;
+    homeBusy = true; setTimeout(function(){ homeBusy = false; }, 15000);
     fetch('https://api.open-meteo.com/v1/forecast?latitude='+homeLoc.lat.toFixed(4)+'&longitude='+homeLoc.lng.toFixed(4)+'&current=temperature_2m,pressure_msl,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&temperature_unit=fahrenheit')
       .then(function(r){ return r.json() }).then(function(d){
         var c = d.current;
@@ -875,6 +890,24 @@
   });
   if(homeLoc){ loadHomeWx(); }
   setInterval(loadHomeWx, 600000);
+  setInterval(function(){ if(homeLoc && !homeWx) loadHomeWx(); }, 30000);
+
+
+  // --- keep data: ask Safari not to wipe it, and a copy/paste backup of everything saved on this phone ---
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  var BK = ['layout3','layer','hereKey','avgSpeed','places','history','homeAddr','homeLoc','homeFace','trip','notes','zoom'];
+  document.getElementById('bkCopy').onclick = function(){
+    var o = {}; BK.forEach(function(k){ var v = localStorage.getItem(k); if(v!=null) o[k] = v; });
+    var t = 'TRUCKGPS-BACKUP '+JSON.stringify(o);
+    if(navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ homeNote('Backup copied. Paste it into Notes.'); });
+  };
+  document.getElementById('bkRestore').onclick = function(){
+    var t = document.getElementById('bkTxt').value.trim().replace(/^TRUCKGPS-BACKUP\s*/,'');
+    try{
+      var o = JSON.parse(t); BK.forEach(function(k){ if(o[k]!=null) localStorage.setItem(k,o[k]); });
+      homeNote('Restored. Reloading…'); setTimeout(function(){ location.reload(); },800);
+    }catch(e){ homeNote('Backup text not recognized'); }
+  };
 
   // --- speed limit (OpenStreetMap maxspeed, loaded around your position) ---
   var slWays = null, slCenter = null, slBusy = false, slRetry = 0, curLimit = null, slFailed = false, slLast = 0;
@@ -1730,6 +1763,23 @@
     });
   }
   function openInfo(){ closePops(infoPop); renderInfo(); infoPop.classList.add('open'); }
+
+  // --- notes for the developer: saved with the screen text and position at that moment ---
+  var notes = [];
+  try{ notes = JSON.parse(localStorage.getItem('notes')||'[]') || []; }catch(e){}
+  function noteUi(){ document.getElementById('noteCopy').textContent = 'Copy all ('+notes.length+')'; }
+  noteUi();
+  document.getElementById('noteSave').onclick = function(){
+    var t = document.getElementById('noteTxt').value.trim(); if(!t) return;
+    var n = {time:new Date().toLocaleString('en-US'),text:t,bar:(info.innerText||'').trim(),speed:Math.round(curMph||0),pos:pos?pos.lat.toFixed(5)+','+pos.lng.toFixed(5):'',layer:current,scale:(LV[levelIdx()]||[''])[0]};
+    notes.push(n); try{ localStorage.setItem('notes',JSON.stringify(notes)); }catch(e){}
+    document.getElementById('noteTxt').value = ''; noteUi();
+  };
+  document.getElementById('noteCopy').onclick = function(){
+    var out = notes.map(function(n,i){ return (i+1)+'. '+n.text+'\n   ['+n.time+(n.pos?' · '+n.pos:'')+' · '+n.speed+' mph · scale '+n.scale+' · '+n.layer+']\n   Screen:\n   '+n.bar.replace(/\n/g,'\n   '); }).join('\n\n');
+    if(navigator.clipboard && out) navigator.clipboard.writeText(out).then(function(){ document.getElementById('noteCopy').textContent = 'Copied'; setTimeout(noteUi,1500); });
+  };
+  document.getElementById('noteClear').onclick = function(){ if(notes.length && confirm('Delete all notes?')){ notes = []; try{ localStorage.removeItem('notes'); }catch(e){} noteUi(); } };
   document.getElementById('infoClose').onclick = function(){ infoPop.classList.remove('open') };
   setInterval(function(){ if(infoPop.classList.contains('open')) renderInfo(); }, 1000);
 
