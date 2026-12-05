@@ -101,6 +101,15 @@
   #zinBtn .pl{font-size:19px;line-height:1}
   #zinBtn.show{background:#e5484d;border-color:#e5484d;color:#fff}
   .fab.lim{background:#fff;border-color:#fff;color:#111}
+  .fab.lim.over{animation:limBlink .8s steps(1) infinite}
+  @keyframes limBlink{0%{background:#fff;border-color:#fff;color:#111}50%{background:#e5484d;border-color:#e5484d;color:#fff}}
+  .fab.lim.over #limTxt{color:inherit !important}
+  .search .rows{display:flex;flex-direction:column;gap:12px}
+  .search .rows .row{gap:12px}
+  .search .rows .row button{padding:12px 0}
+  .search .rows .row button.sp{font-size:22px;padding:8px 0}
+  .search .rows .row button.emp{opacity:.55}
+  .search.open{gap:12px}
   #speedBtn{background:#e5484d;border-color:#e5484d;color:#fff}
   #wxBtn.on,#traBtn.on{background:#e5484d;border-color:#e5484d;color:#fff}
   #tripList .irow{display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:15px}
@@ -169,6 +178,9 @@
 
 <div class="top">
   <div class="search" id="panel">
+    <div class="rows"><div class="row">
+      <button id="pMinus" class="alt sp">−</button><button class="alt sp" id="pSpdB" style="pointer-events:none"><span id="pSpd">55</span> mph</button><button id="pPlus" class="alt sp">+</button>
+    </div></div>
     <div class="frow"><label>Lat/Lon:</label><div class="fld"><input id="coord" placeholder="30.3322, -81.6557" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="clr" data-for="coord">✕</button></div></div>
     <div class="frow"><label>From:</label><div class="fld"><input id="from" placeholder="My location" autocomplete="off" autocapitalize="off"><button class="clr" data-for="from">✕</button></div></div>
     <div class="sug" id="sugFrom"></div>
@@ -181,10 +193,15 @@
     <div class="plist" id="savedList"></div>
     <div class="sech"><span>History</span></div>
     <div class="plist hist" id="histList"></div>
+    <div class="rows" id="rowsB">
+    <div class="row">
+      <button class="alt emp"></button><button class="alt emp"></button><button class="alt emp"></button>
+    </div>
     <div class="row">
       <button id="go">Route</button>
       <button id="savePlace" class="alt">Save</button>
       <button id="panelClose" class="alt">Close</button>
+    </div>
     </div>
   </div>
 </div>
@@ -278,7 +295,6 @@
   var specsR={
     0:{id:'layerBtn',html:'MAP',label:'Map type'},
     1:{id:'wxBtn',html:'WX',label:'Weather radar'},
-    2:{id:'speedBtn',html:'<span id="speedTxt">55</span>',label:'Average speed'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',key:'e6',html:'POI',label:'Truck stops'}
@@ -287,7 +303,7 @@
   specsL[1]={id:'zinBtn',key:'e9',html:'<span class="pl">+</span>',label:'Zoom in / back to my location'};
   specsL[2]={id:'zoutBtn',key:'e10',html:'<span id="scaleTxt">1</span>',label:'Zoom out (shows the scale)'};
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
-  specsL[n-2]={id:'curSpd',key:'e13',html:'<span id="curSpdTxt" style="color:#ff5a5f">--</span>',label:'Current speed'};
+  specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
   specsL[4]={id:'tripBtn',key:'e12',html:'TRI',label:'Trip counters'};
   specsL[n-1]={id:'setBtn',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'TRA',label:'Traffic on map'};
@@ -302,6 +318,7 @@
       if(spec && spec.empty){ b.className='fab empty'; b.textContent=spec.text; }
       else if(spec){
         if(spec.id==='gpsBtn') b.className='fab bad';
+        if(spec.cls) b.className='fab '+spec.cls;
         b.id=spec.id; b.setAttribute('aria-label',spec.label); b.innerHTML=spec.html; b.appendChild(tag);
       } else { b.className='fab empty'; b.textContent=num; }
       b.dataset.key=spec?(spec.key||spec.id):'e'+num;
@@ -310,16 +327,11 @@
       num++;
     }
   });
-  var limEl = document.createElement('button');
-  limEl.id = 'limBtn'; limEl.className = 'fab lim'; limEl.setAttribute('aria-label','Speed limit');
-  limEl.innerHTML = '<span id="limTxt" style="color:#e5484d">--</span>';
-  layer.appendChild(limEl);
-
   // restore saved layout
   var plan={R:def.R.slice(),L:def.L.slice()};
   // default order = the arrangement from the user's screenshot (used when nothing is saved on this phone/browser)
   var pref={
-    L:['layerBtn','gpsBtn','menu','speedBtn','e12','e14','e13'],
+    L:['layerBtn','gpsBtn','menu','e3','e12','e14','e13'],
     R:['e6','e4','e5','wxBtn','e11','e9','e10']
   };
   if(pref.R.length===n && pref.L.length===n && pref.R.concat(pref.L).every(function(k){return btns[k]})) plan=pref;
@@ -721,8 +733,16 @@
     setTimeout(function(){programmatic=false},800);
   }
   var zin = document.getElementById('zinBtn'), zout = document.getElementById('zoutBtn');
+  function recenterNow(){
+    var t = pos || (me && me.getLatLng()); if(!t) return;
+    follow = true; zin.classList.remove('show');
+    map.stop(); programmatic = true;
+    map.setView(t, map.getZoom(), {animate:false});
+    setTimeout(function(){ if(map.getCenter().distanceTo(t)>3) map.setView(t, map.getZoom(), {animate:false}) },80);
+    setTimeout(function(){ programmatic=false },900);
+  }
   if(zin) zin.onclick = function(){
-    if(zin.classList.contains('show')){ follow = true; zin.classList.remove('show'); if(pos) goTo(pos); }
+    if(zin.classList.contains('show') || !follow) recenterNow();
     else stepZoom(-1);
   };
   if(zout) zout.onclick = function(){ stepZoom(1) };
@@ -969,7 +989,8 @@
     curLimit = lim;
     var lt = document.getElementById('limTxt'), cs = document.getElementById('curSpdTxt');
     if(lt){ lt.textContent = lim!=null ? lim : '--'; lt.style.color = lim!=null ? '#111' : '#e5484d'; }
-    if(cs) cs.style.color = (mph==null || (lim!=null && mph>lim)) ? '#ff5a5f' : '';
+    var lb = document.getElementById('limBtn');
+    if(lb) lb.classList.toggle('over', lim!=null && mph!=null && mph>=lim+5);
   }
 
   // --- compass: tap to switch north-up / heading-up ---
@@ -1140,15 +1161,18 @@
   try { var saved = parseInt(localStorage.getItem('avgSpeed'),10); if(saved>=20 && saved<=85) avgSpeed = saved; } catch(e){}
   var speedBtn = document.getElementById('speedBtn'), speedVal = document.getElementById('speedVal');
   function renderSpeed(){
-    document.getElementById('speedTxt').textContent = avgSpeed;
-    speedVal.textContent = avgSpeed + ' mph';
+    var stx=document.getElementById('speedTxt'); if(stx) stx.textContent = avgSpeed;
+    if(speedVal) speedVal.textContent = avgSpeed + ' mph';
+    var pv=document.getElementById('pSpd'); if(pv) pv.textContent = avgSpeed;
     try { localStorage.setItem('avgSpeed', avgSpeed); } catch(e){}
     if(routeMeta) updateRouteInfo(null,true);
   }
   function changeSpeed(d){ avgSpeed = Math.min(85, Math.max(20, avgSpeed + d)); renderSpeed(); }
-  speedBtn.onclick = function(){ closePops(speedPop); speedPop.classList.toggle('open') };
   document.getElementById('spMinus').onclick = function(){ changeSpeed(-1) };
   document.getElementById('spPlus').onclick = function(){ changeSpeed(1) };
+  document.getElementById('pMinus').onclick = function(){ changeSpeed(-1) };
+  document.getElementById('pPlus').onclick = function(){ changeSpeed(1) };
+  renderSpeed();
   document.getElementById('spDone').onclick = function(){ speedPop.classList.remove('open') };
 
   // --- search and route ---
