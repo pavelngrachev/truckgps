@@ -111,6 +111,12 @@
   .search .rows .row button.emp{opacity:.55}
   .search.open{gap:12px}
   #speedBtn{background:#e5484d;border-color:#e5484d;color:#fff}
+  #wxTxt{font-size:15px}
+  .ic{width:14px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.7)}
+  .ic.g{background:#2ecc71;opacity:.45}
+  .ic.y{background:#ffd23f;opacity:.85}
+  .ic.r{background:#e5484d;animation:icBlink 1s steps(1) infinite}
+  @keyframes icBlink{0%{opacity:1}50%{opacity:0}}
   #wxBtn.on,#traBtn.on{background:#e5484d;border-color:#e5484d;color:#fff}
   #tripList .irow{display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:15px}
   #tripList .irow span{color:var(--mute)}
@@ -294,7 +300,7 @@
 
   var specsR={
     0:{id:'layerBtn',html:'MAP',label:'Map type'},
-    1:{id:'wxBtn',html:'WX',label:'Weather radar'},
+    1:{id:'wxBtn',html:'<span id="wxTxt">WX</span>',label:'Weather: radar / forecast / satellite'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',key:'e6',html:'POI',label:'Truck stops'}
@@ -1077,23 +1083,95 @@
   var cmpBtn = document.getElementById('cmpBtn');
   if(cmpBtn) cmpBtn.onclick = function(){ setHeadingUp(!headingUp) };
 
-  // --- weather radar (NEXRAD, US only) ---
-  var radar = null, radarTimer = null;
-  var radarUrl = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}';
-  var wxBtn = document.getElementById('wxBtn');
+  // --- weather layers: NEXRAD now, HRRR forecast (with precip type), GOES satellite, ice squares ---
+  var wxLayer = null, wxTimer = null, wxMode = 0, hrrrInit = null, iceGroup = null, iceTimer = null, iceSeq = 0;
+  var IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
+  var WXM = [null,
+    {t:'NOW',k:0}, {t:'+1H',k:1,f:60}, {t:'+2H',k:2,f:120}, {t:'+3H',k:3,f:180}, {t:'SAT',k:0,sat:1}];
+  var wxBtn = document.getElementById('wxBtn'), wxTxt = document.getElementById('wxTxt');
+  function hrrrInitGet(cb){
+    if(hrrrInit && Date.now()-hrrrInit.got<600000){ cb(hrrrInit.t); return }
+    var done = false;
+    function use(t){ if(done) return; done = true; hrrrInit = {t:t,got:Date.now()}; cb(t) }
+    function guess(){ var d = new Date(Date.now()-110*60000); d.setUTCMinutes(0,0,0); return d.getTime() }
+    fetch('https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refd_1080.json?_='+Date.now())
+      .then(function(r){ return r.json() })
+      .then(function(j){ var t = Date.parse(j.model_init_utc); use(isNaN(t) ? guess() : t) })
+      .catch(function(){ use(guess()) });
+    setTimeout(function(){ use(guess()) },4000);
+  }
+  function p2(n){ return (n<10?'0':'')+n }
+  function wxUrl(m, cb){
+    if(m.sat){ cb(IEM+'goes_east_conus_ch13/{z}/{x}/{y}.png?_={t}',{opacity:.65,maxNativeZoom:8}); return }
+    if(!m.f){ cb(IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',{opacity:.7,maxNativeZoom:12}); return }
+    hrrrInitGet(function(t){
+      var target = Math.round(Date.now()/3600000)*3600000 + m.f*60000;
+      var mins = Math.max(0,Math.min(1080,Math.round((target-t)/60000/15)*15));
+      var d = new Date(t), ts = d.getUTCFullYear()+''+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())+p2(d.getUTCMinutes());
+      var f = ('0000'+mins).slice(-4);
+      cb(IEM+'hrrr::REFP-F'+f+'-'+ts+'/{z}/{x}/{y}.png',{opacity:.75,maxNativeZoom:8});
+    });
+  }
+  function wxApply(){
+    if(wxLayer){ map.removeLayer(wxLayer); wxLayer = null }
+    clearInterval(wxTimer);
+    var m = WXM[wxMode], my = ++iceSeq;
+    if(!m){
+      wxBtn.classList.remove('on'); wxTxt.textContent = 'WX';
+      iceClear(); return;
+    }
+    wxBtn.classList.add('on'); wxTxt.textContent = m.t;
+    wxUrl(m, function(url,o){
+      if(WXM[wxMode]!==m) return;
+      wxLayer = L.tileLayer(url,{t:Date.now(),opacity:o.opacity,zIndex:500,maxNativeZoom:o.maxNativeZoom,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+      wxTimer = setInterval(function(){ if(wxLayer){ wxLayer.options.t = Date.now(); wxLayer.redraw(); } }, 300000);
+    });
+    iceLoad();
+  }
   wxBtn.onclick = function(){
     closePops();
-    if(radar){
-      map.removeLayer(radar); radar = null;
-      clearInterval(radarTimer);
-      wxBtn.classList.remove('on');
-    } else {
-      radar = L.tileLayer(radarUrl,{t:Date.now(),opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NEXRAD © Iowa State Univ. Mesonet'}).addTo(map);
-      wxBtn.classList.add('on');
-      radarTimer = setInterval(function(){ if(radar){ radar.options.t = Date.now(); radar.redraw(); } }, 300000);
-    }
+    wxMode = (wxMode+1) % WXM.length;
+    wxApply();
   };
 
+  // --- ice squares: green = ok, yellow = watch, red blinking = freezing rain / black ice likely ---
+  function iceClear(){ if(iceGroup){ map.removeLayer(iceGroup); iceGroup = null } clearInterval(iceTimer); iceTimer = null }
+  function iceClass(T,Td,pr,code){
+    if(code===56||code===57||code===66||code===67) return 'r';
+    var wet = (code>=51&&code<=65)||(code>=80&&code<=82)||pr>0.05;
+    var snow = (code>=71&&code<=77)||code===85||code===86;
+    if(T<=1.5 && T>=-5 && (wet || (T-Td)<=1.5)) return (T<=0.5 || wet) ? 'r' : 'y';
+    if(snow && T<=1) return 'y';
+    if(T<=3 && (T-Td)<=2.5) return 'y';
+    return 'g';
+  }
+  function iceLoad(){
+    if(!WXM[wxMode]) return;
+    var my = ++iceSeq, k = WXM[wxMode].k;
+    var b = map.getBounds().pad(0.25), cols = 8, rows = 10, la = [], lo = [], pts = [];
+    for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+      var lat = b.getSouth() + (r+.5)/rows*(b.getNorth()-b.getSouth()), lng = b.getWest() + (c+.5)/cols*(b.getEast()-b.getWest());
+      pts.push([lat,lng]); la.push(lat.toFixed(3)); lo.push(lng.toFixed(3));
+    }
+    var u = 'https://api.open-meteo.com/v1/forecast?latitude='+la.join(',')+'&longitude='+lo.join(',')+'&hourly=temperature_2m,dew_point_2m,precipitation,weather_code&forecast_hours=4&timezone=UTC';
+    fetch(u).then(function(r){ return r.json() }).then(function(j){
+      if(my!==iceSeq || !WXM[wxMode]) return;
+      var arr = Array.isArray(j) ? j : [j];
+      iceClear();
+      iceGroup = L.layerGroup();
+      arr.forEach(function(o,i){
+        var h = o.hourly; if(!h || !pts[i]) return;
+        var T=h.temperature_2m[k], Td=h.dew_point_2m[k], pr=h.precipitation[k], code=h.weather_code[k];
+        if(T==null) return;
+        var cls = iceClass(T,Td==null?T-5:Td,pr||0,code||0);
+        L.marker(pts[i],{interactive:false,keyboard:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="ic '+cls+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(iceGroup);
+      });
+      iceGroup.addTo(map);
+    }).catch(function(){});
+  }
+  var iceDeb = null;
+  map.on('moveend', function(){ if(!WXM[wxMode]) return; clearTimeout(iceDeb); iceDeb = setTimeout(iceLoad,900) });
+  setInterval(function(){ if(WXM[wxMode]) iceLoad() },600000);
 
   // --- trip counters (saved on this phone) ---
   var trip = {dist:0,move:0,stop:0,max:0,start:Date.now()}, tripLast = null, tripSaveT = 0;
