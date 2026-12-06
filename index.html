@@ -1952,8 +1952,8 @@
     wsInfo='Next weigh station: '+d.toFixed(1)+' mi';
     if(d<=3 && announced!==next.id){ announced=next.id; alertWs(); }
   }
-  if(wsBtn) wsBtn.onclick = function(){ setInfo(wsInfo,'OpenStreetMap data, may be incomplete'); };
-  if(raBtn) raBtn.onclick = function(){ setInfo(raInfo,'Right side of your direction of travel'); };
+  if(wsBtn) wsBtn.onclick = function(){ setInfo(wsInfo,'DOT weigh / inspection stations only (OpenStreetMap + HERE), may be incomplete'); };
+  if(raBtn) raBtn.onclick = function(){ setInfo(raInfo,'Highway rest areas only, right side of your direction of travel'); };
 
   var osmRaw = [], hereRaw = [], hereAt = 0;
   function parseOsmStations(d){
@@ -1976,7 +1976,14 @@
         items.forEach(function(it){
           if(seen[it.id] || !it.position) return; seen[it.id] = 1;
           var isW = (it.categories||[]).some(function(c){ return c.id==='400-4200-0048' });
-          out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,kind:isW?'ws':'ra'});
+          var ttl = it.title||'', brand = (it.chains&&it.chains.length) || /\b(cat scale|certified|scales?|truck stop|travel (center|plaza)|pilot|flying j|love'?s|petro|speedway|ta express|buc-?ee|sapp bros|kwik|gas|fuel|diesel|cafe|restaurant|inn|motel|hotel)\b/i.test(ttl);
+          if(brand) return;
+          if(isW){
+            // only DOT inspection / weigh stations, not commercial scales
+            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,kind:'ws'});
+          } else if(/rest\s*(area|stop|plaza)|safety rest|truck (parking|rest)|parking area|welcome center|travel information/i.test(ttl)){
+            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,kind:'ra'});
+          }
         });
       });
       return out;
@@ -1990,7 +1997,7 @@
     var hereFresh = !!hereKey && (Date.now()-hereAt>60000 || !hereRaw.length);
     if(cached && !hereFresh){ computeStations(); wsState='ok'; updateWs(); return; }
     var m=0.15, box=[minLa-m,minLo-m,maxLa+m,maxLo+m], bb=box.join(',');
-    var q='[out:json][timeout:25];(node["highway"="weigh_station"]('+bb+');way["highway"="weigh_station"]('+bb+');node["amenity"="weighbridge"]('+bb+');way["amenity"="weighbridge"]('+bb+');node["highway"="rest_area"]('+bb+');way["highway"="rest_area"]('+bb+'););out center;';
+    var q='[out:json][timeout:25];(node["highway"="weigh_station"]('+bb+');way["highway"="weigh_station"]('+bb+');node["highway"="rest_area"]('+bb+');way["highway"="rest_area"]('+bb+'););out center;';
     wsState='loading'; updateWs();
     var osmP = cached ? Promise.resolve(null) : ovp(q).then(parseOsmStations).catch(function(){ return null });
     var hereP = hereFresh ? hereAlong().catch(function(){ return null }) : Promise.resolve(null);
