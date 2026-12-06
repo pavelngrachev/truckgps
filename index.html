@@ -1148,7 +1148,9 @@
     var img = new Image();
     img.onload = function(){ wxToast('Radar server reachable. If the map shows no colors, there is no rain in view (zoom in on a rainy area).',8000) };
     img.onerror = function(){ wxToast('Cannot reach the radar server from this phone (mesonet.agron.iastate.edu). Check internet or content blockers.',9000) };
-    img.src = IEM+'nexrad-n0q-900913/'+z+'/'+x+'/'+y+'.png?_='+Date.now();
+    var tried = false;
+    img.addEventListener('error',function(){ if(!tried){ tried = true; img.src = IEM+'nexrad-n0q-900913/'+z+'/'+x+'/'+y+'.png?_='+Date.now() } },true);
+    img.src = IEM+'nexrad-n0q/'+z+'/'+x+'/'+y+'.png?_='+Date.now();
   }
   function wxReport(){
     clearTimeout(wxStat);
@@ -1182,15 +1184,15 @@
     wxStop();
     var t0 = Date.now(), M = wxMode;
     if(M===1){
-      wxLayerNow = L.tileLayer(IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',{t:t0,opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
-      wxWatch(wxLayerNow); wxReport();
+      wxLayerNow = L.tileLayer(IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',{t:t0,opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+      wxWatch(wxLayerNow,{alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}'}); wxReport();
       wxRefresh = setInterval(function(){ if(wxLayerNow){ wxLayerNow.options.t = Date.now(); wxLayerNow.redraw() } },300000);
       return;
     }
     // past: NEXRAD m55m ... m05m, now, future: HRRR +15 ... +60
     var urls = [];
-    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
-    urls.push({m:0,u:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
+    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
+    urls.push({m:0,u:IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
     function add(list){
       list.forEach(function(o){
         var l = L.tileLayer(o.u,{t:t0,opacity:0,zIndex:500,maxNativeZoom:o.z,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
