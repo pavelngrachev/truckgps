@@ -1103,7 +1103,7 @@
   if(cmpBtn) cmpBtn.onclick = function(){ setHeadingUp(!headingUp) };
 
   // --- weather: NOW (NEXRAD) -> LOOP (-55 min ... now ... +60 min, with motion) -> off ---
-  var wxMode = 0, wxFrames = [], wxTimer = null, wxRefresh = null, wxIdx = 0, wxLayerNow = null;
+  var wxOk = 0, wxBad = 0, wxStat = null, wxMode = 0, wxFrames = [], wxTimer = null, wxRefresh = null, wxIdx = 0, wxLayerNow = null;
   var hrrrInit = null, iceGroup = null, iceSeq = 0, iceData = null, iceK = -1, iceDeb = null;
   var IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
   var wxBtn = document.getElementById('wxBtn'), wxTxt = document.getElementById('wxTxt');
@@ -1120,9 +1120,27 @@
     setTimeout(function(){ use(guess()) },4000);
   }
   function wxStop(){
-    clearInterval(wxTimer); clearInterval(wxRefresh); wxTimer = wxRefresh = null;
+    clearInterval(wxTimer); clearInterval(wxRefresh); clearTimeout(wxStat); wxTimer = wxRefresh = null; wxOk = wxBad = 0;
     wxFrames.forEach(function(f){ map.removeLayer(f.l) }); wxFrames = [];
     if(wxLayerNow){ map.removeLayer(wxLayerNow); wxLayerNow = null }
+  }
+  function wxWatch(l,o){
+    var swapped = false;
+    l.on('tileload',function(){ wxOk++ });
+    l.on('tileerror',function(){
+      wxBad++;
+      if(o && o.alt && !swapped){ swapped = true; l.setUrl(o.alt) }
+    });
+  }
+  function wxReport(){
+    clearTimeout(wxStat);
+    wxStat = setTimeout(function(){
+      if(!wxMode) return;
+      var msg = wxBad && !wxOk ? 'Radar: server not answering ('+wxBad+' tiles failed)' :
+                wxBad ? 'Radar: '+wxOk+' tiles ok, '+wxBad+' failed' :
+                'Radar OK ('+wxOk+' tiles). Empty map = no rain here';
+      try{ setInfo(msg) }catch(e){}
+    },6000);
   }
   function wxLbl(m){ return m===0 ? 'NOW' : (m>0 ? '+'+m : '−'+(-m)) }
   function wxShow(i){
@@ -1147,17 +1165,18 @@
     var t0 = Date.now(), M = wxMode;
     if(M===1){
       wxLayerNow = L.tileLayer(IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',{t:t0,opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+      wxWatch(wxLayerNow); wxReport();
       wxRefresh = setInterval(function(){ if(wxLayerNow){ wxLayerNow.options.t = Date.now(); wxLayerNow.redraw() } },300000);
       return;
     }
     // past: NEXRAD m55m ... m05m, now, future: HRRR +15 ... +60
     var urls = [];
-    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
+    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
     urls.push({m:0,u:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
     function add(list){
       list.forEach(function(o){
         var l = L.tileLayer(o.u,{t:t0,opacity:0,zIndex:500,maxNativeZoom:o.z,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
-        wxFrames.push({m:o.m,l:l,op:o.op});
+        wxWatch(l,o); wxFrames.push({m:o.m,l:l,op:o.op});
       });
     }
     add(urls);
@@ -1177,7 +1196,7 @@
     wxStop(); ++iceSeq;
     if(wxMode===0){ wxBtn.classList.remove('on'); wxTxt.textContent = 'WX'; iceClear(); return }
     wxBtn.classList.add('on'); wxTxt.textContent = wxMode===1 ? 'NOW' : '−'+55;
-    wxBuild(); iceLoad();
+    wxBuild(); wxReport(); iceLoad();
   }
   wxBtn.onclick = function(){ closePops(); wxMode = (wxMode+1)%3; wxApply() };
 
