@@ -1124,12 +1124,12 @@
     setTimeout(function(){ use(guess()) },4000);
   }
   function wxStop(){
-    clearInterval(wxTimer); clearInterval(wxRefresh); clearTimeout(wxStat); wxTimer = wxRefresh = null; wxOk = wxBad = 0;
+    clearInterval(wxTimer); clearInterval(wxRefresh); clearTimeout(wxStat); wxTimer = wxRefresh = null; wxOk = wxBad = 0; rgCells = 0;
     wxFrames.forEach(function(f){ map.removeLayer(f.l) }); wxFrames = []; rgSrc = {};
     if(wxLayerNow){ map.removeLayer(wxLayerNow); wxLayerNow = null }
   }
   // --- radar drawn as crisp squares (re-drawn at every zoom): light rain green ... heavy red, snow blue/white, freezing rain pink blinking ---
-  var RG_CELL = 8, rgSrc = {}, rgDpr = Math.min(2,window.devicePixelRatio||1);
+  var RG_CELL = 4, rgCells = 0, rgErr = null, rgSrc = {}, rgDpr = Math.min(2,window.devicePixelRatio||1);
   function rgLoad(url,cb){
     var e = rgSrc[url];
     if(e){ if(e.d||e.err) cb(e.err?1:0,e.d); else e.q.push(cb); return }
@@ -1177,6 +1177,7 @@
       var url = this._tpl.replace('{z}',sz).replace('{x}',sx).replace('{y}',sy).replace('{t}',o.t||'');
       rgLoad(url,function(err,d){
         if(err || !d){ done(new Error('radar tile'),tile); return }
+        try{
         var W = 256*rgDpr, cv = document.createElement('canvas'), cz = document.createElement('canvas');
         cv.width = cv.height = cz.width = cz.height = W;
         cv.style.cssText = cz.style.cssText = 'width:256px;height:256px;position:absolute;left:0;top:0';
@@ -1192,11 +1193,12 @@
           var wx = (coords.x*256+px)/(256*nz), wy = (coords.y*256+py)/(256*nz);
           var lng = wx*360-180, lat = Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI;
           var ty = rgType(lat,lng,o.k);
-          any = true;
+          any = true; rgCells++;
           if(ty===3){ xz.fillStyle = '#ff2bd6'; xz.fillRect(cx*RG_CELL,cy*RG_CELL,RG_CELL,RG_CELL) }
           else { x.fillStyle = ty===2 ? RG_SNOW[lv] : RG_RAIN[lv]; x.fillRect(cx*RG_CELL,cy*RG_CELL,RG_CELL,RG_CELL) }
         }
         if(any){ tile.appendChild(cv); tile.appendChild(cz) }
+        }catch(ex){ rgErr = String(ex && ex.message || ex); wxToast('Radar draw error: '+rgErr,9000) }
         done(null,tile);
       });
       return tile;
@@ -1238,7 +1240,7 @@
                 wxBad && !wxOk ? 'Radar ('+src+'): '+wxBad+' tiles failed, none loaded' :
                 !wxOk ? 'Radar ('+src+'): still loading, 0 tiles yet. Slow connection?' :
                 wxBad ? 'Radar ('+src+'): '+wxOk+' tiles ok, '+wxBad+' failed' :
-                'Radar OK ('+src+', '+wxOk+' tiles). No colors = no rain in view';
+                'Radar OK ('+src+', '+wxOk+' tiles, '+rgCells+' cells). No colors = no rain in view';
       wxToast(msg,9000);
     },6000);
   }
@@ -1386,7 +1388,8 @@
           types[q][i]=ty;
         }
       });
-      iceData = {arr:arrj,pts:pts,b:{s:b.getSouth(),n:b.getNorth(),w:b.getWest(),e:b.getEast()},cols:cols,rows:rows,types:types}; iceVer++; iceK = -1; iceRender(kk);
+      var sig = JSON.stringify([types[0],types[1]]), changed = !iceData || iceData.sig!==sig;
+      iceData = {sig:sig,arr:arrj,pts:pts,b:{s:b.getSouth(),n:b.getNorth(),w:b.getWest(),e:b.getEast()},cols:cols,rows:rows,types:types}; if(changed) iceVer++; iceK = -1; iceRender(kk);
       var cf = wxFrames[wxIdx]; if(cf && cf.l._map && cf.ver!==iceVer){ cf.ver = iceVer; cf.l.redraw() }
     }).catch(function(){});
   }
