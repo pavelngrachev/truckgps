@@ -206,13 +206,9 @@
     <div class="frow"><label>Leave:</label><div class="fld"><input id="depT" type="datetime-local"><button class="clr" data-for="depT">✕</button></div></div>
     <div class="frow"><label>Arrive:</label><div class="fld"><input id="arrT" type="datetime-local"><button class="clr" data-for="arrT">✕</button></div></div>
     <div class="note" id="pstat"></div>
-    <div class="sech"><span>Saved</span></div>
-    <div class="plist" id="savedList"></div>
-    <div class="sech"><span>History</span></div>
-    <div class="plist hist" id="histList"></div>
-    <div class="rows" id="rowsB">
+    <div class="rows" id="rowsB" style="margin-top:auto">
     <div class="row">
-      <button class="alt emp"></button><button class="alt emp"></button><button class="alt emp"></button>
+      <button id="pSaved" class="alt">Saved</button><button id="pHist" class="alt">History</button><button id="pTrip" class="alt">Trip</button>
     </div>
     <div class="row">
       <button id="go">Route</button>
@@ -222,6 +218,18 @@
     </div>
   </div>
 </div>
+
+<div class="top"><div class="search" id="savedPanel">
+  <div class="sech"><span>Saved</span></div>
+  <div class="plist hist" id="savedList"></div>
+  <div class="row"><button id="savedClose" class="alt">Back</button></div>
+</div></div>
+
+<div class="top"><div class="search" id="histPanel">
+  <div class="sech"><span>History</span></div>
+  <div class="plist hist" id="histList"></div>
+  <div class="row"><button id="histClose" class="alt">Back</button></div>
+</div></div>
 
 <div class="top"><div class="search" id="stPanel">
   <div class="note" id="stHead"></div>
@@ -337,7 +345,7 @@
   specsL[2]={id:'zoutBtn',key:'e10',html:'<span id="scaleTxt">1</span>',label:'Zoom out (shows the scale)'};
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
-  specsL[4]={id:'tripBtn',key:'e12',html:'TRI',label:'Trip counters'};
+  specsL[4]={empty:true,text:'',key:'e12'};
   specsL[n-1]={id:'setBtn',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
@@ -543,7 +551,7 @@
   markLayer();
 
   var panelEl = document.getElementById('panel');
-  function openPanel(){ closePops(); var sp = document.getElementById('stPanel'); if(sp) sp.classList.remove('open'); panelEl.classList.add('open'); if(typeof renderLists==='function') renderLists(); }
+  function openPanel(){ closePops(); var sp = document.getElementById('stPanel'); if(sp) sp.classList.remove('open'); ['savedPanel','histPanel'].forEach(function(i){ var e = document.getElementById(i); if(e) e.classList.remove('open') }); panelEl.classList.add('open'); if(typeof renderLists==='function') renderLists(); }
   var arrowIntroUntil = 0, arrowIntroStart = 0;
   function arrowIntro(){
     arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+4850;
@@ -1210,7 +1218,7 @@
       row.appendChild(k); row.appendChild(v); box.appendChild(row);
     });
   }
-  document.getElementById('tripBtn').onclick = function(){ closePops(tripPop); renderTrip(); tripPop.classList.toggle('open'); };
+  document.getElementById('pTrip').onclick = function(){ closePanel(); closePops(tripPop); renderTrip(); tripPop.classList.add('open'); };
   document.getElementById('tripClose').onclick = function(){ tripPop.classList.remove('open') };
   document.getElementById('tripReset').onclick = function(){
     if(!confirm('Reset trip counters?')) return;
@@ -2246,6 +2254,7 @@
     document.getElementById('coord').value = '';
     document.getElementById('sugTo').style.display = 'none';
     pmsg('');
+    openPanel();
   }
   function dateStr(t){
     if(!t) return '';
@@ -2290,6 +2299,15 @@
       }
     }
   }
+  function openList(id){
+    closePanel(); closePops();
+    ['savedPanel','histPanel'].forEach(function(i){ document.getElementById(i).classList.toggle('open', i===id) });
+    renderLists();
+  }
+  document.getElementById('pSaved').onclick = function(){ openList('savedPanel') };
+  document.getElementById('pHist').onclick = function(){ openList('histPanel') };
+  document.getElementById('savedClose').onclick = function(){ openPanel() };
+  document.getElementById('histClose').onclick = function(){ openPanel() };
   function renderLists(){ fillList('savedList',places,true); fillList('histList',histArr,false); }
   renderLists();
   document.getElementById('panelClose').onclick = function(){ closePanel(); };
