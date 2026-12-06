@@ -1188,14 +1188,14 @@
           var px = cx*RG_CELL+RG_CELL/2, py = cy*RG_CELL+RG_CELL/2;
           var u = Math.floor((((coords.x%sc)*256+px)/sc)*d.w/256), v = Math.floor((((coords.y%sc)*256+py)/sc)*d.h/256);
           if(dz===0){ u = Math.floor(px*d.w/256); v = Math.floor(py*d.h/256) }
-          var i = (v*d.w+u)*4, lv = rgLevel(d.px[i],d.px[i+1],d.px[i+2],d.px[i+3]);
-          if(!lv) continue;
+          var i = (v*d.w+u)*4, al = d.px[i+3];
+          if(al<30) continue;
           var wx = (coords.x*256+px)/(256*nz), wy = (coords.y*256+py)/(256*nz);
           var lng = wx*360-180, lat = Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI;
           var ty = rgType(lat,lng,o.k);
           any = true; rgCells++;
           if(ty===3){ xz.fillStyle = '#ff2bd6'; xz.fillRect(cx*RG_CELL,cy*RG_CELL,RG_CELL,RG_CELL) }
-          else { x.fillStyle = ty===2 ? RG_SNOW[lv] : RG_RAIN[lv]; x.fillRect(cx*RG_CELL,cy*RG_CELL,RG_CELL,RG_CELL) }
+          else { x.fillStyle = 'rgba('+d.px[i]+','+d.px[i+1]+','+d.px[i+2]+','+(al/255).toFixed(2)+')'; x.fillRect(cx*RG_CELL,cy*RG_CELL,RG_CELL,RG_CELL) }
         }
         if(any){ tile.appendChild(cv); tile.appendChild(cz) }
         }catch(ex){ rgErr = String(ex && ex.message || ex); wxToast('Radar draw error: '+rgErr,9000) }
@@ -1207,9 +1207,10 @@
 
   function wxWatch(l,o){
     var swapped = false;
-    l.on('tileload',function(){ wxOk++ });
+    l._ok = 0; l._bad = 0;
+    l.on('tileload',function(){ wxOk++; l._ok++ });
     l.on('tileerror',function(){
-      wxBad++;
+      wxBad++; l._bad++;
       if(o && o.alt && !swapped){ swapped = true; l.setUrl(o.alt) }
     });
   }
@@ -1249,7 +1250,7 @@
     wxIdx = i;
     wxFrames.forEach(function(f,j){ f.l.setOpacity(j===i ? f.op : 0) });
     if(wxFrames[i].ver!==iceVer && wxFrames[i].l._map){ wxFrames[i].ver = iceVer; if(iceVer) wxFrames[i].l.redraw() }
-    var f = wxFrames[i]; wxTxt.textContent = wxLbl(f.m);
+    var f = wxFrames[i];
     iceRender(f.m>=30 ? 1 : 0);
   }
   function wxPlay(){
@@ -1258,7 +1259,8 @@
     wxShow(0);
     wxTimer = setInterval(function(){
       if(hold>0){ hold--; return }
-      i = (i+1) % wxFrames.length;
+      var tries = 0;
+      do { i = (i+1) % wxFrames.length; tries++ } while(tries<wxFrames.length && !(wxFrames[i].l._ok>0 && wxFrames[i].l._ok>=wxFrames[i].l._bad));
       wxShow(i);
       if(wxFrames[i].m===0 || i===wxFrames.length-1 || i===0) hold = 2;
     },450);
@@ -1310,7 +1312,7 @@
         });
         if(M===1){
           var last = fr[fr.length-1]; last.m = 0;
-          addFrames([last]); wxShow(0); wxTxt.textContent = 'NOW';
+          addFrames([last]); wxShow(0);
         } else {
           fr[fr.length-1].m = 0;
           addFrames(fr); wxPlay(); addHrrr();
@@ -1321,7 +1323,7 @@
       var at = 'NOAA/NWS via Iowa State Univ. Mesonet';
       if(M===1){
         addFrames([{m:0,u:IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7,at:at}]);
-        wxShow(0); wxTxt.textContent = 'NOW'; return;
+        wxShow(0); return;
       }
       var urls = [];
       for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7,at:at});
@@ -1333,7 +1335,7 @@
   function wxApply(){
     wxStop(); ++iceSeq;
     if(wxMode===0){ wxBtn.classList.remove('on'); wxTxt.textContent = 'WX'; iceClear(); return }
-    wxBtn.classList.add('on'); wxTxt.textContent = wxMode===1 ? 'NOW' : '−'+60;
+    wxBtn.classList.add('on'); wxTxt.textContent = 'WX';
     wxToast('Loading radar…',3000); wxProbe();
     wxBuild(); wxReport(); iceLoad();
   }
