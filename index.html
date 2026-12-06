@@ -111,7 +111,6 @@
   .search .rows .row button.emp{opacity:.55}
   .search.open{gap:12px}
   #speedBtn{background:#e5484d;border-color:#e5484d;color:#fff}
-  #wxTxt{font-size:15px}
   .ic{width:14px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.7)}
   .ic.g{background:#2ecc71;opacity:.45}
   .ic.y{background:#ffd23f;opacity:.85}
@@ -151,13 +150,23 @@
   #turn .d{font-size:30px;font-weight:500;margin-top:2px;white-space:nowrap}
   #turn .t{flex:1;font-size:24px;font-weight:500;line-height:1.2;min-width:0;overflow:hidden}
   #wxPop{left:calc(var(--bh,60px) + 16px) !important;right:calc(var(--bh,60px) + 16px) !important;bottom:calc(var(--sb) + var(--bh,60px)*2 + 24px) !important}
-  #trkPop,#wxPop,#setPop,#infoPop,#tripPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(var(--sb) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
-  #trkPop.open,#wxPop.open,#setPop.open,#infoPop.open,#tripPop.open{display:flex}
+  #trkPop,#wxPop,#setPop,#infoPop,#tripPop,#myPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(var(--sb) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
+  #trkPop.open,#wxPop.open,#setPop.open,#infoPop.open,#tripPop.open,#myPop.open{display:flex}
   .seg{display:flex;gap:6px;flex-wrap:wrap}
   .seg button{flex:1 1 auto;padding:9px 8px;font-size:14px;font-weight:700;border:2px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)}
   .seg button.on{border-color:var(--accent);color:var(--accent)}
-  #trkList,#wxList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
-  #trkList .it,#wxList .it{padding:9px 4px;border-bottom:1px solid var(--line)}
+  #trkList,#wxList,#myList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+  #trkList .it,#wxList .it,#myList .it{padding:9px 4px;border-bottom:1px solid var(--line)}
+  #myList .it b{display:block;font-size:15px}
+  #myList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
+  #myList .it.far{opacity:.5}
+  #myCtl{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 6px}
+  #myCtl button{width:48px;height:44px;font-size:24px;border:0;border-radius:var(--r,13px);background:var(--accent);color:#1a1200;font-weight:700}
+  #myCtl b{min-width:90px;text-align:center;font-size:20px}
+  #myQ{display:flex;gap:6px;margin-bottom:6px}
+  #myQ button{flex:1;padding:8px 0;border:0;border-radius:8px;background:var(--line);color:var(--text);font-weight:700;font-size:14px}
+  #myQ button.on{background:var(--accent);color:#1a1200}
+  .mypin{background:#ff9f1a;border:2px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
   #trkList .it b,#wxList .it b{display:block;font-size:14px}
   #trkList .it small,#wxList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
   #trkList .mapb{flex:none;border:0;border-radius:8px;background:var(--line);color:var(--text);padding:9px 11px;font-size:13px;font-weight:600}
@@ -228,6 +237,15 @@
   <button class="opt" data-l="osm">OSM</button>
   <button class="opt" data-l="topo">Terrain</button>
   <button class="opt" data-l="sat">Satellite</button>
+</div>
+
+<div class="pop" id="myPop">
+  <div class="note" id="myHead">My places along route</div>
+  <div id="myCtl"><button id="myMinus">−</button><b id="myVal">10 mi</b><button id="myPlus">+</button></div>
+  <div id="myQ"><button data-d="5">5</button><button data-d="10">10</button><button data-d="20">20</button><button data-d="50">50</button></div>
+  <div class="note" id="myStatus"></div>
+  <div id="myList"></div>
+  <div class="row"><button id="myHide" class="alt">Hide pins</button><button id="myClose" class="alt">Close</button></div>
 </div>
 
 <div class="pop" id="trkPop">
@@ -301,6 +319,7 @@
   var specsR={
     0:{id:'layerBtn',html:'MAP',label:'Map type'},
     1:{id:'wxBtn',html:'<span id="wxTxt">WX</span>',label:'Weather: radar / forecast / satellite'},
+    2:{id:'myBtn',key:'e3',html:'MY',label:'My saved places along the route'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',key:'e6',html:'POI',label:'Truck stops'}
@@ -493,7 +512,7 @@
 
   var layerPop = document.getElementById('layerPop'), speedPop = document.getElementById('speedPop'), trkPop = document.getElementById('trkPop'), wxPop = document.getElementById('wxPop'), setPop = document.getElementById('setPop'), infoPop = document.getElementById('infoPop'), tripPop = document.getElementById('tripPop');
   function closePops(except){
-    [layerPop,speedPop,trkPop,wxPop,setPop,infoPop,tripPop].forEach(function(p){ if(p!==except) p.classList.remove('open') });
+    [layerPop,speedPop,trkPop,wxPop,setPop,infoPop,tripPop,document.getElementById('myPop')].forEach(function(p){ if(p!==except) p.classList.remove('open') });
   }
 
   // --- map type ---
@@ -1083,12 +1102,12 @@
   var cmpBtn = document.getElementById('cmpBtn');
   if(cmpBtn) cmpBtn.onclick = function(){ setHeadingUp(!headingUp) };
 
-  // --- weather layers: NEXRAD now, HRRR forecast (with precip type), GOES satellite, ice squares ---
-  var wxLayer = null, wxTimer = null, wxMode = 0, hrrrInit = null, iceGroup = null, iceTimer = null, iceSeq = 0;
+  // --- weather: NOW (NEXRAD) -> LOOP (-55 min ... now ... +60 min, with motion) -> off ---
+  var wxMode = 0, wxFrames = [], wxTimer = null, wxRefresh = null, wxIdx = 0, wxLayerNow = null;
+  var hrrrInit = null, iceGroup = null, iceSeq = 0, iceData = null, iceK = -1, iceDeb = null;
   var IEM = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/';
-  var WXM = [null,
-    {t:'NOW',k:0}, {t:'+1H',k:1,f:60}, {t:'+2H',k:2,f:120}, {t:'+3H',k:3,f:180}, {t:'SAT',k:0,sat:1}];
   var wxBtn = document.getElementById('wxBtn'), wxTxt = document.getElementById('wxTxt');
+  function p2(n){ return (n<10?'0':'')+n }
   function hrrrInitGet(cb){
     if(hrrrInit && Date.now()-hrrrInit.got<600000){ cb(hrrrInit.t); return }
     var done = false;
@@ -1100,42 +1119,70 @@
       .catch(function(){ use(guess()) });
     setTimeout(function(){ use(guess()) },4000);
   }
-  function p2(n){ return (n<10?'0':'')+n }
-  function wxUrl(m, cb){
-    if(m.sat){ cb(IEM+'goes_east_conus_ch13/{z}/{x}/{y}.png?_={t}',{opacity:.65,maxNativeZoom:8}); return }
-    if(!m.f){ cb(IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',{opacity:.7,maxNativeZoom:12}); return }
+  function wxStop(){
+    clearInterval(wxTimer); clearInterval(wxRefresh); wxTimer = wxRefresh = null;
+    wxFrames.forEach(function(f){ map.removeLayer(f.l) }); wxFrames = [];
+    if(wxLayerNow){ map.removeLayer(wxLayerNow); wxLayerNow = null }
+  }
+  function wxLbl(m){ return m===0 ? 'NOW' : (m>0 ? '+'+m : '−'+(-m)) }
+  function wxShow(i){
+    wxIdx = i;
+    wxFrames.forEach(function(f,j){ f.l.setOpacity(j===i ? f.op : 0) });
+    var f = wxFrames[i]; wxTxt.textContent = wxLbl(f.m);
+    iceRender(f.m>=30 ? 1 : 0);
+  }
+  function wxPlay(){
+    clearInterval(wxTimer);
+    var i = 0, hold = 0;
+    wxShow(0);
+    wxTimer = setInterval(function(){
+      if(hold>0){ hold--; return }
+      i = (i+1) % wxFrames.length;
+      wxShow(i);
+      if(wxFrames[i].m===0 || i===wxFrames.length-1 || i===0) hold = 2;
+    },450);
+  }
+  function wxBuild(){
+    wxStop();
+    var t0 = Date.now(), M = wxMode;
+    if(M===1){
+      wxLayerNow = L.tileLayer(IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',{t:t0,opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+      wxRefresh = setInterval(function(){ if(wxLayerNow){ wxLayerNow.options.t = Date.now(); wxLayerNow.redraw() } },300000);
+      return;
+    }
+    // past: NEXRAD m55m ... m05m, now, future: HRRR +15 ... +60
+    var urls = [];
+    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
+    urls.push({m:0,u:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
+    function add(list){
+      list.forEach(function(o){
+        var l = L.tileLayer(o.u,{t:t0,opacity:0,zIndex:500,maxNativeZoom:o.z,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+        wxFrames.push({m:o.m,l:l,op:o.op});
+      });
+    }
+    add(urls);
     hrrrInitGet(function(t){
-      var target = Math.round(Date.now()/3600000)*3600000 + m.f*60000;
-      var mins = Math.max(0,Math.min(1080,Math.round((target-t)/60000/15)*15));
-      var d = new Date(t), ts = d.getUTCFullYear()+''+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())+p2(d.getUTCMinutes());
-      var f = ('0000'+mins).slice(-4);
-      cb(IEM+'hrrr::REFP-F'+f+'-'+ts+'/{z}/{x}/{y}.png',{opacity:.75,maxNativeZoom:8});
+      if(wxMode!==2) return;
+      var base = Math.round(Date.now()/900000)*900000, fut = [];
+      [15,30,45,60].forEach(function(m){
+        var mins = Math.max(0,Math.min(1080,Math.round((base+m*60000-t)/60000/15)*15));
+        var d = new Date(t), ts = d.getUTCFullYear()+''+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())+p2(d.getUTCMinutes());
+        fut.push({m:m,u:IEM+'hrrr::REFP-F'+('0000'+mins).slice(-4)+'-'+ts+'/{z}/{x}/{y}.png',z:8,op:.75});
+      });
+      add(fut); wxPlay();
     });
+    wxRefresh = setInterval(function(){ if(wxMode===2) wxBuild() },300000);
   }
   function wxApply(){
-    if(wxLayer){ map.removeLayer(wxLayer); wxLayer = null }
-    clearInterval(wxTimer);
-    var m = WXM[wxMode], my = ++iceSeq;
-    if(!m){
-      wxBtn.classList.remove('on'); wxTxt.textContent = 'WX';
-      iceClear(); return;
-    }
-    wxBtn.classList.add('on'); wxTxt.textContent = m.t;
-    wxUrl(m, function(url,o){
-      if(WXM[wxMode]!==m) return;
-      wxLayer = L.tileLayer(url,{t:Date.now(),opacity:o.opacity,zIndex:500,maxNativeZoom:o.maxNativeZoom,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
-      wxTimer = setInterval(function(){ if(wxLayer){ wxLayer.options.t = Date.now(); wxLayer.redraw(); } }, 300000);
-    });
-    iceLoad();
+    wxStop(); ++iceSeq;
+    if(wxMode===0){ wxBtn.classList.remove('on'); wxTxt.textContent = 'WX'; iceClear(); return }
+    wxBtn.classList.add('on'); wxTxt.textContent = wxMode===1 ? 'NOW' : '−'+55;
+    wxBuild(); iceLoad();
   }
-  wxBtn.onclick = function(){
-    closePops();
-    wxMode = (wxMode+1) % WXM.length;
-    wxApply();
-  };
+  wxBtn.onclick = function(){ closePops(); wxMode = (wxMode+1)%3; wxApply() };
 
   // --- ice squares: green = ok, yellow = watch, red blinking = freezing rain / black ice likely ---
-  function iceClear(){ if(iceGroup){ map.removeLayer(iceGroup); iceGroup = null } clearInterval(iceTimer); iceTimer = null }
+  function iceClear(){ if(iceGroup){ map.removeLayer(iceGroup); iceGroup = null } iceData = null; iceK = -1 }
   function iceClass(T,Td,pr,code){
     if(code===56||code===57||code===66||code===67) return 'r';
     var wet = (code>=51&&code<=65)||(code>=80&&code<=82)||pr>0.05;
@@ -1145,9 +1192,23 @@
     if(T<=3 && (T-Td)<=2.5) return 'y';
     return 'g';
   }
+  function iceRender(k){
+    if(!iceData || k===iceK) return;
+    iceK = k;
+    if(iceGroup){ map.removeLayer(iceGroup); iceGroup = null }
+    iceGroup = L.layerGroup();
+    iceData.arr.forEach(function(o,i){
+      var h = o.hourly; if(!h || !iceData.pts[i]) return;
+      var T=h.temperature_2m[k], Td=h.dew_point_2m[k], pr=h.precipitation[k], code=h.weather_code[k];
+      if(T==null) return;
+      var cls = iceClass(T,Td==null?T-5:Td,pr||0,code||0);
+      L.marker(iceData.pts[i],{interactive:false,keyboard:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="ic '+cls+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(iceGroup);
+    });
+    iceGroup.addTo(map);
+  }
   function iceLoad(){
-    if(!WXM[wxMode]) return;
-    var my = ++iceSeq, k = WXM[wxMode].k;
+    if(!wxMode) return;
+    var my = ++iceSeq;
     var b = map.getBounds().pad(0.25), cols = 8, rows = 10, la = [], lo = [], pts = [];
     for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
       var lat = b.getSouth() + (r+.5)/rows*(b.getNorth()-b.getSouth()), lng = b.getWest() + (c+.5)/cols*(b.getEast()-b.getWest());
@@ -1155,23 +1216,71 @@
     }
     var u = 'https://api.open-meteo.com/v1/forecast?latitude='+la.join(',')+'&longitude='+lo.join(',')+'&hourly=temperature_2m,dew_point_2m,precipitation,weather_code&forecast_hours=4&timezone=UTC';
     fetch(u).then(function(r){ return r.json() }).then(function(j){
-      if(my!==iceSeq || !WXM[wxMode]) return;
-      var arr = Array.isArray(j) ? j : [j];
-      iceClear();
-      iceGroup = L.layerGroup();
-      arr.forEach(function(o,i){
-        var h = o.hourly; if(!h || !pts[i]) return;
-        var T=h.temperature_2m[k], Td=h.dew_point_2m[k], pr=h.precipitation[k], code=h.weather_code[k];
-        if(T==null) return;
-        var cls = iceClass(T,Td==null?T-5:Td,pr||0,code||0);
-        L.marker(pts[i],{interactive:false,keyboard:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="ic '+cls+'"></div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(iceGroup);
-      });
-      iceGroup.addTo(map);
+      if(my!==iceSeq || !wxMode) return;
+      var kk = (wxMode===2 && wxFrames[wxIdx] && wxFrames[wxIdx].m>=30) ? 1 : 0;
+      iceData = {arr:Array.isArray(j)?j:[j],pts:pts}; iceK = -1; iceRender(kk);
     }).catch(function(){});
   }
-  var iceDeb = null;
-  map.on('moveend', function(){ if(!WXM[wxMode]) return; clearTimeout(iceDeb); iceDeb = setTimeout(iceLoad,900) });
-  setInterval(function(){ if(WXM[wxMode]) iceLoad() },600000);
+  map.on('moveend', function(){ if(!wxMode) return; clearTimeout(iceDeb); iceDeb = setTimeout(iceLoad,900) });
+  setInterval(function(){ if(wxMode) iceLoad() },600000);
+
+  // --- my saved places along the route (or distance from me when there is no route) ---
+  var myPop = document.getElementById('myPop'), myBtn = document.getElementById('myBtn'), myPins = null;
+  var myDist = 10; try{ var md = parseInt(localStorage.getItem('myDist'),10); if(md>=1 && md<=200) myDist = md; }catch(e){}
+  function myMiles(m){ var v = m/1609.344; return v<10 ? v.toFixed(1) : Math.round(v) }
+  function myHidePins(){ if(myPins){ map.removeLayer(myPins); myPins = null } if(myBtn) myBtn.classList.remove('on') }
+  function myRender(){
+    document.getElementById('myVal').textContent = myDist+' mi';
+    [].forEach.call(document.querySelectorAll('#myQ button'),function(b){ b.classList.toggle('on', +b.dataset.d===myDist) });
+    var box = document.getElementById('myList'), st = document.getElementById('myStatus'), head = document.getElementById('myHead');
+    box.innerHTML = ''; myHidePins();
+    var list = (typeof places!=='undefined' && places) ? places.filter(function(p){ return typeof p.lat==='number' && typeof p.lng==='number' }) : [];
+    if(!list.length){ st.textContent = 'No saved places yet. Save places in the route window.'; return }
+    var hasRoute = routeLine && routePts.length>1, items = [];
+    if(hasRoute){
+      if(!rx.length) prepRoute();
+      var me0 = pos ? snap(pos.lat,pos.lng).along : 0;
+      head.textContent = 'My places along route';
+      items = list.map(function(p){ var q = snap(p.lat,p.lng); return {p:p,off:q.off,along:q.along-me0,side:q.side} });
+      items.sort(function(a,b){ return a.along-b.along });
+    } else {
+      head.textContent = 'My places (no route: distance from me)';
+      items = list.map(function(p){ return {p:p,off:pos ? pos.distanceTo(L.latLng(p.lat,p.lng)) : null,along:null,side:0} });
+      items.sort(function(a,b){ return (a.off==null?1e12:a.off)-(b.off==null?1e12:b.off) });
+    }
+    var lim = myDist*1609.344, shown = 0, hidden = 0, nearHidden = null;
+    myPins = L.layerGroup();
+    items.forEach(function(it){
+      var inside = hasRoute ? it.off<=lim : true;
+      if(hasRoute && !inside){ hidden++; if(nearHidden==null || it.off<nearHidden) nearHidden = it.off; return }
+      shown++;
+      var row = document.createElement('div'); row.className = 'it';
+      var b = document.createElement('b'); b.textContent = it.p.name || it.p.text; row.appendChild(b);
+      var sm = document.createElement('small');
+      if(hasRoute){
+        var ahead = it.along>=0 ? myMiles(it.along)+' mi ahead' : myMiles(-it.along)+' mi behind';
+        sm.textContent = myMiles(it.off)+' mi off route · '+(it.side<0?'right':'left')+' · '+ahead;
+      } else sm.textContent = it.off==null ? 'no GPS yet' : myMiles(it.off)+' mi from you';
+      row.appendChild(sm);
+      row.onclick = function(){
+        follow=false; recenter.classList.add('show');
+        programmatic=true; map.setView([it.p.lat,it.p.lng],14); setTimeout(function(){programmatic=false},800);
+        myPop.classList.remove('open');
+      };
+      box.appendChild(row);
+      L.marker([it.p.lat,it.p.lng],{icon:L.divIcon({className:'',html:'<div class="mypin"></div>',iconSize:[16,16],iconAnchor:[8,8]}),title:it.p.name||''}).addTo(myPins);
+    });
+    if(shown) { myPins.addTo(map); myBtn.classList.add('on'); } else myPins = null;
+    if(hasRoute) st.textContent = shown+' within '+myDist+' mi of the route'+(hidden ? ' · '+hidden+' farther (nearest '+myMiles(nearHidden)+' mi off route)' : '');
+    else st.textContent = shown+' saved places · set a route to filter by distance from it';
+  }
+  function myChange(d){ myDist = Math.min(200,Math.max(1,d)); try{ localStorage.setItem('myDist',myDist) }catch(e){} myRender() }
+  myBtn.onclick = function(){ if(myPop.classList.contains('open')){ myPop.classList.remove('open'); return } closePops(myPop); myRender(); myPop.classList.add('open') };
+  document.getElementById('myMinus').onclick = function(){ myChange(myDist<=10 ? myDist-1 : myDist-5) };
+  document.getElementById('myPlus').onclick = function(){ myChange(myDist<10 ? myDist+1 : myDist+5) };
+  [].forEach.call(document.querySelectorAll('#myQ button'),function(b){ b.onclick = function(){ myChange(+b.dataset.d) } });
+  document.getElementById('myHide').onclick = function(){ myHidePins(); myPop.classList.remove('open') };
+  document.getElementById('myClose').onclick = function(){ myPop.classList.remove('open') };
 
   // --- trip counters (saved on this phone) ---
   var trip = {dist:0,move:0,stop:0,max:0,start:Date.now()}, tripLast = null, tripSaveT = 0;
