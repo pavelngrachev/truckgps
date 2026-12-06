@@ -100,9 +100,10 @@
   .fab.on small{color:#1a1200}
   #zinBtn .pl{font-size:19px;line-height:1}
   #zinBtn.show{background:#e5484d;border-color:#e5484d;color:#fff}
-  .fab.lim{background:#fff;border-color:#fff;color:#111}
+  .fab.lim{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111;font-size:19px;font-weight:700}
+  #limTxt{font-size:19px}
   .fab.lim.over{animation:limBlink .8s steps(1) infinite}
-  @keyframes limBlink{0%{background:#fff;border-color:#fff;color:#111}50%{background:#e5484d;border-color:#e5484d;color:#fff}}
+  @keyframes limBlink{0%{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111}50%{background:#e5484d;border-color:#e5484d;color:#fff;box-shadow:inset 0 0 0 3px #fff}}
   .fab.lim.over #limTxt{color:inherit !important}
   .search .rows{display:flex;flex-direction:column;gap:12px}
   .search .rows .row{gap:12px}
@@ -136,7 +137,7 @@
   #info.route .ln{display:flex;justify-content:flex-start;align-items:baseline;column-gap:.28em;line-height:1.04;height:1.04em;white-space:nowrap;letter-spacing:-.01em}
   #info.route .ln span{white-space:nowrap}
   #info.route .ln span.eta{color:#4da3ff}
-  #wsBtn.bad{animation:blk 1s infinite}
+  #wsBtn.bad,#raBtn.bad{animation:blk 1s infinite}
   #info.route b{font-size:19px;font-weight:700;line-height:1.05;white-space:nowrap}
   #info.route small{font-size:12px;font-weight:600;color:var(--mute)}
   #turn{position:absolute;z-index:1000;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);height:calc(var(--bh,60px)*2 + 8px);background:var(--panel);border:2px solid var(--line);border-radius:var(--r,13px);display:flex;align-items:center;gap:14px;padding:0 14px;overflow:hidden}
@@ -739,6 +740,7 @@
     checkOffRoute();
     updateWs();
     jamUpdate();
+    trimRoute();
     updateTurn();
   }, function(err){
     gpsLost = true; updateAcc();
@@ -1677,10 +1679,33 @@
       (leg.steps||[]).forEach(function(st){
         var m = st.maneuver; if(!m || !m.location) return;
         var r = snap(m.location[1], m.location[0]);
-        mans.push({along:r.along,type:m.type,mod:m.modifier||'',name:st.name||'',ref:st.ref||'',dest:st.destinations||'',text:st.text||''});
+        mans.push({ll:[m.location[1],m.location[0]],along:r.along,type:m.type,mod:m.modifier||'',name:st.name||'',ref:st.ref||'',dest:st.destinations||'',text:st.text||''});
       });
     });
     mans.sort(function(a,b){return a.along-b.along});
+  }
+  var turnPins = null, pinList = [], lastTrimI = -1, lastTrimT = 0;
+  function drawPins(){
+    if(turnPins){ map.removeLayer(turnPins); turnPins = null }
+    pinList = [];
+    turnPins = L.layerGroup().addTo(map);
+    mans.forEach(function(m){
+      if(!m.ll || m.type==='depart' || m.type==='arrive' || m.type==='continue' || m.type==='new name') return;
+      var c = L.circleMarker(m.ll,{radius:7,weight:3,color:'#000',fillColor:'#ff9f1a',fillOpacity:1,interactive:false}).addTo(turnPins);
+      pinList.push({c:c,along:m.along});
+    });
+  }
+  // keep only the part of the route ahead of the car; remove turn marks already passed
+  function trimRoute(force){
+    if(!routeLine || !pos || !cum.length) return;
+    var q = snap(pos.lat,pos.lng);
+    if(q.off>80) return;
+    if(!force && q.i===lastTrimI && Date.now()-lastTrimT<2000) return;
+    lastTrimI = q.i; lastTrimT = Date.now();
+    var a = routePts[q.i], b = routePts[q.i+1] || a;
+    var p = L.latLng(a.lat+(b.lat-a.lat)*q.t, a.lng+(b.lng-a.lng)*q.t);
+    routeLine.setLatLngs([p].concat(routePts.slice(q.i+1)));
+    for(var k=pinList.length-1;k>=0;k--){ if(pinList[k].along < q.along-20){ if(turnPins) turnPins.removeLayer(pinList[k].c); pinList.splice(k,1) } }
   }
   function arrowFor(m){
     if(m.type==='arrive') return '⚑';
@@ -1960,13 +1985,13 @@
     });
   }
   function snap(lat,lng){
-    var q = proj(lat,lng), px=q[0], py=q[1], best={off:1e12,along:0,side:0};
+    var q = proj(lat,lng), px=q[0], py=q[1], best={off:1e12,along:0,side:0,i:0,t:0};
     for(var i=0;i<rx.length-1;i++){
       var dx=rx[i+1]-rx[i], dy=ry[i+1]-ry[i], l2=dx*dx+dy*dy;
       if(l2===0) continue;
       var t=((px-rx[i])*dx+(py-ry[i])*dy)/l2; t=t<0?0:(t>1?1:t);
       var d=Math.hypot(px-(rx[i]+t*dx), py-(ry[i]+t*dy));
-      if(d<best.off){ best.off=d; best.along=cum[i]+t*Math.sqrt(l2); best.side=dx*(py-ry[i])-dy*(px-rx[i]); }
+      if(d<best.off){ best.off=d; best.along=cum[i]+t*Math.sqrt(l2); best.side=dx*(py-ry[i])-dy*(px-rx[i]); best.i=i; best.t=t; }
     }
     return best;
   }
@@ -2152,9 +2177,9 @@
   function draw(route,fit){
     if(routeLine) map.removeLayer(routeLine);
     routePts = route.geometry.coordinates.map(function(c){return L.latLng(c[1],c[0])});
-    routeLine = L.polyline(routePts,{color:'#2f8cff',weight:7,opacity:.9}).addTo(map);
+    routeLine = L.polyline(routePts,{color:'#2f8cff',weight:10,opacity:.9}).addTo(map);
     routeMeta = {dist:route.distance,dur:route.duration};
-    prepRoute(); prepMans(route); loadStations(); loadRouteWx(); loadDestTemp();
+    prepRoute(); prepMans(route); drawPins(); lastTrimI = -1; trimRoute(true); loadStations(); loadRouteWx(); loadDestTemp();
     jamData = []; jamUpdate(); jamFetch();
     tollSegs = (route.tollRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,usd:t.usd}; });
     if(fit && !headingUp){ follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad()); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
@@ -2322,7 +2347,7 @@
     if(destMarker) map.removeLayer(destMarker);
     routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
-    mans=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null;
+    mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null;
     setInfo('Route cleared');
   };
 
