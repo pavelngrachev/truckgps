@@ -152,6 +152,10 @@
   .seg button.on{border-color:var(--accent);color:var(--accent)}
   #trkList,#wxList,#myList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
   #trkList .it,#wxList .it,#myList .it{padding:9px 4px;border-bottom:1px solid var(--line)}
+  #stList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+  #stList .it{padding:10px 4px;border-bottom:1px solid var(--line)}
+  #stList .it b{display:block;font-size:20px}
+  #stList .it small{display:block;font-size:13px;color:var(--mute);line-height:1.3}
   #myList .it b{display:block;font-size:15px}
   #myList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
   #myList .it.far{opacity:.5}
@@ -169,6 +173,8 @@
   #map.rot{transition:transform .6s linear}
   #attr{position:fixed;left:80px;right:80px;bottom:calc(var(--sb) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
   .arw{width:30px;height:30px}
+  #traBtn.jam{animation:jamBlink .9s steps(1) infinite}
+  @keyframes jamBlink{0%{background:#e5484d;border-color:#e5484d;color:#fff}50%{background:var(--panel);border-color:var(--line);color:var(--text)}}
   @keyframes blk{0%,49.99%{opacity:1}50%,100%{opacity:0}}
   .flash{animation:blk 1s infinite}
   .wa{display:inline-block}
@@ -215,6 +221,12 @@
     </div>
   </div>
 </div>
+
+<div class="top"><div class="search" id="stPanel">
+  <div class="note" id="stHead"></div>
+  <div id="stList"></div>
+  <div class="row"><button id="stClose" class="alt">Close</button></div>
+</div></div>
 
 <div id="statusScrim"></div>
 <div id="attr">© OpenStreetMap · HERE · OpenTopoMap · Esri · NWS · Open-Meteo</div>
@@ -326,7 +338,7 @@
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
   specsL[4]={id:'tripBtn',key:'e12',html:'TRI',label:'Trip counters'};
   specsL[n-1]={id:'setBtn',key:'menu',html:'SET',label:'Settings'};
-  specsR[n-1]={id:'traBtn',key:'e14',html:'TRA',label:'Traffic on map'};
+  specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
   var btns={}, def={R:[],L:[]}, num=1;
   ['R','L'].forEach(function(k){
@@ -530,7 +542,7 @@
   markLayer();
 
   var panelEl = document.getElementById('panel');
-  function openPanel(){ closePops(); panelEl.classList.add('open'); if(typeof renderLists==='function') renderLists(); }
+  function openPanel(){ closePops(); var sp = document.getElementById('stPanel'); if(sp) sp.classList.remove('open'); panelEl.classList.add('open'); if(typeof renderLists==='function') renderLists(); }
   var arrowIntroUntil = 0, arrowIntroStart = 0;
   function arrowIntro(){
     arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+4850;
@@ -726,6 +738,7 @@
     if(routeLine) updateRouteInfo(mph);
     checkOffRoute();
     updateWs();
+    jamUpdate();
     updateTurn();
   }, function(err){
     gpsLost = true; updateAcc();
@@ -1219,6 +1232,64 @@
     traBtn.classList.add('on');
     trafficTimer = setInterval(function(){ if(trafficLayer) trafficLayer.redraw(); }, 120000);
   };
+
+  // --- jam ahead on the route (>= 10 min delay): TRA button blinks red and shows T + miles ---
+  var jamData = [], jamSeq = 0, JAM_MIN = 10;
+  function jamFetch(){
+    if(!hereKey || !routePts.length) return;
+    var my = ++jamSeq, o = pos || routePts[0], e = routePts[routePts.length-1];
+    var u = 'https://router.hereapi.com/v8/routes?transportMode=truck&origin='+o.lat+','+o.lng+'&destination='+e.lat+','+e.lng
+      +'&return=polyline&spans=dynamicSpeedInfo,length'
+      +'&vehicle[height]=411&vehicle[width]=259&vehicle[length]=2130&vehicle[grossWeight]=36287'
+      +'&vehicle[weightPerAxle]=7711&vehicle[axleCount]=5&vehicle[trailerCount]=1&vehicle[type]=tractor'
+      +'&apikey='+encodeURIComponent(hereKey);
+    fetch(u).then(function(r){ return r.json() }).then(function(d){
+      if(my!==jamSeq) return;
+      var rt = d.routes && d.routes[0]; if(!rt) return;
+      var out = [];
+      rt.sections.forEach(function(sec){
+        var pts = decodeFlex(sec.polyline), sp = sec.spans||[];
+        sp.forEach(function(x,i){
+          var di = x.dynamicSpeedInfo; if(!di || !x.length) return;
+          var ts = Math.max(di.trafficSpeed||0,0.5), bs = di.baseSpeed||0;
+          if(!bs || ts>=bs*0.75) return;
+          var delay = x.length/ts - x.length/bs; if(delay<3) return;
+          var a = pts[x.offset], b = pts[sp[i+1] ? sp[i+1].offset : pts.length-1];
+          if(a && b) out.push({a:[a[0],a[1]],b:[b[0],b[1]],delay:delay});
+        });
+      });
+      jamData = out; jamUpdate();
+    }).catch(function(){});
+  }
+  function jamUpdate(){
+    var tx = document.getElementById('traTxt'); if(!tx) return;
+    var txt = 'TRA', jam = false;
+    if(routeMeta && jamData.length && cum.length){
+      var a0 = pos ? snap(pos.lat,pos.lng).along : 0, items = [];
+      jamData.forEach(function(j){
+        var p = snap(j.a[0],j.a[1]), q = snap(j.b[0],j.b[1]);
+        if(p.off>250 || q.off>250) return;
+        items.push({a:Math.min(p.along,q.along),b:Math.max(p.along,q.along),delay:j.delay});
+      });
+      items.sort(function(x,y){ return x.a-y.a });
+      var clusters = [];
+      items.forEach(function(it){
+        var c = clusters[clusters.length-1];
+        if(c && it.a-c.b<1600){ c.b = Math.max(c.b,it.b); c.delay += it.delay } else clusters.push({a:it.a,b:it.b,delay:it.delay});
+      });
+      for(var i=0;i<clusters.length;i++){
+        var c = clusters[i];
+        if(c.b>a0 && c.delay>=JAM_MIN*60){
+          var d = Math.max(0,(c.a-a0)/1609.34);
+          txt = d>=99.5 ? 'T+'+(Math.floor((d+0.5)/100)%10) : 'T'+Math.round(d);
+          jam = true; break;
+        }
+      }
+    }
+    tx.textContent = txt;
+    traBtn.classList.toggle('jam', jam);
+  }
+  setInterval(function(){ if(routeMeta && hereKey) jamFetch() },480000);
 
   // --- average speed for ETA ---
   var avgSpeed = 55;
@@ -1905,7 +1976,9 @@
       var r=snap(st.lat,st.lng);
       // only places on the right side of your direction of travel, close to the route
       if(r.off>600 || !(r.side<0 || r.off<40)) return;
-      (st.kind==='ra' ? rests : stations).push({id:st.id,along:r.along});
+      // the turn-off starts before the place itself: estimate the start of the exit / ramp
+      var lead = st.kind==='ws' ? 800 : 450+Math.min(r.off,300);
+      (st.kind==='ra' ? rests : stations).push({id:st.id,along:r.along,turn:Math.max(0,r.along-lead),name:st.name||'',off:r.off,kind:st.kind});
     });
     [stations,rests].forEach(function(list){
       list.sort(function(x,y){return x.along-y.along});
@@ -1915,6 +1988,7 @@
   function setWs(text,d,warn){
     if(!wsBtn) return;
     var tx = document.getElementById('wsTxt');
+    if(text==='WNO'){ tx.textContent = 'WNO'; tx.style.color = ''; wsBtn.classList.remove('on','bad'); return }
     if(d==null) tx.innerHTML = 'W<span style="color:#ff5a5f">--</span>';
     else { tx.textContent = text; tx.style.color = ''; }
     wsBtn.classList.remove('on');
@@ -1932,34 +2006,65 @@
     if(wsState==='loading'){ setRa('R..'); raInfo='Loading rest areas…'; return }
     if(wsState==='error'){ setRa('R??',null,true); raInfo='Could not load rest areas'; return }
     var a = pos ? snap(pos.lat,pos.lng).along : 0, next=null;
-    for(var i=0;i<rests.length;i++){ if(rests[i].along > a-30){ next=rests[i]; break } }
+    for(var i=0;i<rests.length;i++){ if(rests[i].turn > a-60){ next=rests[i]; break } }
     if(!next){ setRa('R--',null,true); raInfo='No rest area found ahead on this route'; return }
-    var d=(next.along-a)/1609.34;
+    var d=Math.max(0,(next.turn-a)/1609.34);
     setRa(d>=99.5 ? 'R+' : 'R'+(d<10 ? d.toFixed(1) : Math.round(d)), d);
-    raInfo='Next rest area: '+d.toFixed(1)+' mi';
+    raInfo='Next rest area: turn in about '+d.toFixed(1)+' mi (estimated)';
   }
   var wsInfo = 'Build a route first';
   function updateWs(){
     updateRa();
+    try{ stRender() }catch(e){}
     if(!routeMeta){ setWs('W--',null); wsInfo='Build a route first'; return }
     if(wsState==='loading'){ setWs('W..',null); wsInfo='Loading weigh stations…'; return }
     if(wsState==='error'){ setWs('W??',null,true); wsInfo='Could not load weigh stations'; return }
     var a = pos ? snap(pos.lat,pos.lng).along : 0, next=null;
-    for(var i=0;i<stations.length;i++){ if(stations[i].along > a-30){ next=stations[i]; break } }
-    if(!next){ setWs('W--',null,true); wsInfo='No weigh station found ahead on this route'; return }
-    var d=(next.along-a)/1609.34;
-    setWs(d>=99.5 ? 'W+' : 'W'+(d<10 ? d.toFixed(1) : Math.round(d)), d);
-    wsInfo='Next weigh station: '+d.toFixed(1)+' mi';
+    for(var i=0;i<stations.length;i++){ if(stations[i].turn > a-60){ next=stations[i]; break } }
+    if(!next){ setWs('WNO',null); wsInfo='No weigh station found ahead on this route'; return }
+    var d=Math.max(0,(next.turn-a)/1609.34);
+    setWs(d>=99.5 ? 'W+'+(Math.floor((d+0.5)/100)%10) : 'W'+(d<10 ? d.toFixed(1) : Math.round(d)), d);
+    wsInfo='Next weigh station: turn in about '+d.toFixed(1)+' mi (estimated)';
     if(d<=3 && announced!==next.id){ announced=next.id; alertWs(); }
   }
-  if(wsBtn) wsBtn.onclick = function(){ setInfo(wsInfo,'DOT weigh / inspection stations only (OpenStreetMap + HERE), may be incomplete'); };
-  if(raBtn) raBtn.onclick = function(){ setInfo(raInfo,'Highway rest areas only, right side of your direction of travel'); };
+  var stMode = null;
+  function stRender(){
+    var pn = document.getElementById('stPanel'); if(!pn || !pn.classList.contains('open')) return;
+    var head = document.getElementById('stHead'), box = document.getElementById('stList'), isW = stMode==='ws';
+    var list = isW ? stations : rests, a = (pos && cum.length) ? snap(pos.lat,pos.lng).along : 0;
+    head.textContent = (isW ? 'Weigh stations (DOT) on your route' : 'Rest areas on your route') + ' — miles to the turn (estimated)';
+    box.innerHTML = '';
+    if(!routeMeta){ box.innerHTML = '<div class="it"><small>Build a route first.</small></div>'; return }
+    var shown = 0;
+    list.forEach(function(it){
+      if(it.turn <= a-60) return;
+      shown++;
+      var d = Math.max(0,(it.turn-a)/1609.34), row = document.createElement('div'); row.className = 'it';
+      var b = document.createElement('b'); b.textContent = (d<10 ? d.toFixed(1) : Math.round(d))+' mi'; row.appendChild(b);
+      var sm = document.createElement('small'); sm.textContent = (it.name||(isW?'Weigh station':'Rest area'))+' · '+(it.off<60?'on the road':(it.off/1609.34).toFixed(1)+' mi off the road')+' · place is '+((it.along-a)/1609.34).toFixed(1)+' mi ahead'; row.appendChild(sm);
+      row.onclick = function(){
+        var q = routePts.length ? pointAt(it.along) : null; if(!q) return;
+        follow=false; recenter.classList.add('show'); programmatic=true; map.setView(q,15); setTimeout(function(){programmatic=false},800);
+        document.getElementById('stPanel').classList.remove('open');
+      };
+      box.appendChild(row);
+    });
+    if(!shown) box.innerHTML = '<div class="it"><small>'+(wsState==='loading'?'Loading…':'None found ahead on this route.')+'</small></div>';
+  }
+  function stOpen(m){
+    var pn = document.getElementById('stPanel');
+    if(pn.classList.contains('open') && stMode===m){ pn.classList.remove('open'); return }
+    closePops(); closePanel(); stMode = m; pn.classList.add('open'); stRender();
+  }
+  document.getElementById('stClose').onclick = function(){ document.getElementById('stPanel').classList.remove('open') };
+  if(wsBtn) wsBtn.onclick = function(){ stOpen('ws') };
+  if(raBtn) raBtn.onclick = function(){ stOpen('ra') };
 
   var osmRaw = [], hereRaw = [], hereAt = 0;
   function parseOsmStations(d){
     return (d.elements||[]).map(function(el){
       var la=el.lat!=null?el.lat:(el.center&&el.center.lat), lo=el.lon!=null?el.lon:(el.center&&el.center.lon);
-      return la==null?null:{id:el.type+el.id,lat:la,lng:lo,kind:(el.tags&&el.tags.highway==='rest_area')?'ra':'ws'};
+      return la==null?null:{id:el.type+el.id,lat:la,lng:lo,name:(el.tags&&(el.tags.name||el.tags.ref))||'',kind:(el.tags&&el.tags.highway==='rest_area')?'ra':'ws'};
     }).filter(Boolean);
   }
   // HERE places: weigh stations (400-4200-0048) and rest areas (400-4300-xxxx) along the next 150 miles
@@ -1980,9 +2085,9 @@
           if(brand) return;
           if(isW){
             // only DOT inspection / weigh stations, not commercial scales
-            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,kind:'ws'});
+            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,name:ttl,kind:'ws'});
           } else if(/rest\s*(area|stop|plaza)|safety rest|truck (parking|rest)|parking area|welcome center|travel information/i.test(ttl)){
-            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,kind:'ra'});
+            out.push({id:it.id,lat:it.position.lat,lng:it.position.lng,name:ttl,kind:'ra'});
           }
         });
       });
@@ -1998,7 +2103,7 @@
     if(cached && !hereFresh){ computeStations(); wsState='ok'; updateWs(); return; }
     var m=0.15, box=[minLa-m,minLo-m,maxLa+m,maxLo+m], bb=box.join(',');
     var q='[out:json][timeout:25];(node["highway"="weigh_station"]('+bb+');way["highway"="weigh_station"]('+bb+');node["highway"="rest_area"]('+bb+');way["highway"="rest_area"]('+bb+'););out center;';
-    wsState='loading'; updateWs();
+    if(stRaw.length){ computeStations(); wsState='ok'; updateWs(); } else { wsState='loading'; updateWs(); }
     var osmP = cached ? Promise.resolve(null) : ovp(q).then(parseOsmStations).catch(function(){ return null });
     var hereP = hereFresh ? hereAlong().catch(function(){ return null }) : Promise.resolve(null);
     Promise.all([osmP,hereP]).then(function(res){
@@ -2050,6 +2155,7 @@
     routeLine = L.polyline(routePts,{color:'#2f8cff',weight:7,opacity:.9}).addTo(map);
     routeMeta = {dist:route.distance,dur:route.duration};
     prepRoute(); prepMans(route); loadStations(); loadRouteWx(); loadDestTemp();
+    jamData = []; jamUpdate(); jamFetch();
     tollSegs = (route.tollRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,usd:t.usd}; });
     if(fit && !headingUp){ follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad()); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
     updateRouteInfo(null,true);
@@ -2214,7 +2320,7 @@
   document.getElementById('clear').onclick = function(){
     if(routeLine) map.removeLayer(routeLine);
     if(destMarker) map.removeLayer(destMarker);
-    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];
+    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
     mans=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null;
     setInfo('Route cleared');
@@ -2222,12 +2328,14 @@
 
   // reroute if off the route
   var lastReroute = 0;
+  var offCnt = 0;
   function checkOffRoute(){
     if(!routeLine||!pos||!dest||rerouting) return;
     if(document.getElementById('from').value.trim()) return;
-    var min = Infinity;
-    for(var i=0;i<routePts.length;i++){var d=pos.distanceTo(routePts[i]); if(d<min)min=d}
-    if(min>150 && Date.now()-lastReroute>20000){
+    var min = cum.length ? snap(pos.lat,pos.lng).off : Infinity;
+    if(min>200) offCnt++; else offCnt = 0;
+    if(offCnt>=6 && Date.now()-lastReroute>30000){
+      offCnt = 0;
       rerouting = true; lastReroute = Date.now();
       setInfo('Rerouting…');
       fetchRoute(pos,dest).then(function(r){draw(r,false)}).catch(function(){}).then(function(){rerouting=false});
