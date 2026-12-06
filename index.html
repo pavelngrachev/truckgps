@@ -1156,9 +1156,12 @@
     clearTimeout(wxStat);
     wxStat = setTimeout(function(){
       if(!wxMode) return;
-      var msg = wxBad && !wxOk ? 'Radar: server not answering ('+wxBad+' tiles failed)' :
-                wxBad ? 'Radar: '+wxOk+' tiles ok, '+wxBad+' failed' :
-                'Radar OK ('+wxOk+' tiles). Empty map = no rain here';
+      var src = wxSrc || 'none';
+      var msg = !wxFrames.length ? 'Radar: no frames ('+src+'). Source not answering.' :
+                wxBad && !wxOk ? 'Radar ('+src+'): '+wxBad+' tiles failed, none loaded' :
+                !wxOk ? 'Radar ('+src+'): still loading, 0 tiles yet. Slow connection?' :
+                wxBad ? 'Radar ('+src+'): '+wxOk+' tiles ok, '+wxBad+' failed' :
+                'Radar OK ('+src+', '+wxOk+' tiles). No colors = no rain in view';
       wxToast(msg,9000);
     },6000);
   }
@@ -1180,42 +1183,77 @@
       if(wxFrames[i].m===0 || i===wxFrames.length-1 || i===0) hold = 2;
     },450);
   }
+  var rvMeta = null, wxSrc = '';
+  function rvGet(cb){
+    if(rvMeta && Date.now()-rvMeta.got<240000){ cb(rvMeta); return }
+    var done = false;
+    function fin(m){ if(done) return; done = true; if(m) rvMeta = m; cb(m) }
+    fetch('https://api.rainviewer.com/public/weather-maps.json?_='+Date.now())
+      .then(function(r){ return r.json() })
+      .then(function(j){
+        var past = (j && j.radar && j.radar.past) || [];
+        if(!j.host || !past.length){ fin(null); return }
+        fin({got:Date.now(),host:j.host,past:past});
+      }).catch(function(){ fin(null) });
+    setTimeout(function(){ fin(null) },6000);
+  }
+  function rvUrl(meta,fr){ return meta.host+fr.path+'/256/{z}/{x}/{y}/2/1_1.png' }
   function wxBuild(){
     wxStop();
     var t0 = Date.now(), M = wxMode;
-    if(M===1){
-      wxLayerNow = L.tileLayer(IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',{t:t0,opacity:.7,zIndex:500,maxNativeZoom:12,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
-      wxWatch(wxLayerNow,{alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}'}); wxReport();
-      wxRefresh = setInterval(function(){ if(wxLayerNow){ wxLayerNow.options.t = Date.now(); wxLayerNow.redraw() } },300000);
-      return;
-    }
-    // past: NEXRAD m55m ... m05m, now, future: HRRR +15 ... +60
-    var urls = [];
-    for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
-    urls.push({m:0,u:IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7});
-    function add(list){
+    function addFrames(list){
       list.forEach(function(o){
-        var l = L.tileLayer(o.u,{t:t0,opacity:0,zIndex:500,maxNativeZoom:o.z,maxZoom:19,attribution:'NOAA/NWS via Iowa State Univ. Mesonet'}).addTo(map);
+        var l = L.tileLayer(o.u,{t:t0,opacity:0,zIndex:500,maxNativeZoom:o.z,maxZoom:19,attribution:o.at}).addTo(map);
         wxWatch(l,o); wxFrames.push({m:o.m,l:l,op:o.op});
       });
     }
-    add(urls);
-    hrrrInitGet(function(t){
-      if(wxMode!==2) return;
-      var base = Math.round(Date.now()/900000)*900000, fut = [];
-      [15,30,45,60].forEach(function(m){
-        var mins = Math.max(0,Math.min(1080,Math.round((base+m*60000-t)/60000/15)*15));
-        var d = new Date(t), ts = d.getUTCFullYear()+''+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())+p2(d.getUTCMinutes());
-        fut.push({m:m,u:IEM+'hrrr::REFP-F'+('0000'+mins).slice(-4)+'-'+ts+'/{z}/{x}/{y}.png',z:8,op:.75});
+    function addHrrr(){
+      hrrrInitGet(function(t){
+        if(wxMode!==2) return;
+        var base = Math.round(Date.now()/900000)*900000, fut = [];
+        [15,30,45,60].forEach(function(m){
+          var mins = Math.max(0,Math.min(1080,Math.round((base+m*60000-t)/60000/15)*15));
+          var d = new Date(t), ts = d.getUTCFullYear()+''+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())+p2(d.getUTCMinutes());
+          fut.push({m:m,u:IEM+'hrrr::REFP-F'+('0000'+mins).slice(-4)+'-'+ts+'/{z}/{x}/{y}.png',z:8,op:.75,at:'NOAA HRRR via Iowa State Univ. Mesonet'});
+        });
+        addFrames(fut); wxPlay();
       });
-      add(fut); wxPlay();
+    }
+    rvGet(function(meta){
+      if(wxMode!==M) return;
+      if(meta){
+        wxSrc = 'RainViewer';
+        var past = meta.past.slice(-7);
+        var fr = past.map(function(f){
+          var m = Math.min(0,Math.round((f.time*1000-Date.now())/60000/5)*5);
+          return {m:m,u:rvUrl(meta,f),z:7,op:.75,at:'Radar © RainViewer'};
+        });
+        if(M===1){
+          var last = fr[fr.length-1]; last.m = 0;
+          addFrames([last]); wxShow(0); wxTxt.textContent = 'NOW';
+        } else {
+          fr[fr.length-1].m = 0;
+          addFrames(fr); wxPlay(); addHrrr();
+        }
+        return;
+      }
+      wxSrc = 'NOAA';
+      var at = 'NOAA/NWS via Iowa State Univ. Mesonet';
+      if(M===1){
+        addFrames([{m:0,u:IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7,at:at}]);
+        wxShow(0); wxTxt.textContent = 'NOW'; return;
+      }
+      var urls = [];
+      for(var m=-55;m<0;m+=5) urls.push({m:m,u:IEM+'nexrad-n0q-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913-m'+p2(-m)+'m/{z}/{x}/{y}.png?_={t}',z:12,op:.7,at:at});
+      urls.push({m:0,u:IEM+'nexrad-n0q/{z}/{x}/{y}.png?_={t}',alt:IEM+'nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}',z:12,op:.7,at:at});
+      addFrames(urls); wxPlay(); addHrrr();
     });
-    wxRefresh = setInterval(function(){ if(wxMode===2) wxBuild() },300000);
+    wxRefresh = setInterval(function(){ if(wxMode) wxBuild() },300000);
   }
   function wxApply(){
     wxStop(); ++iceSeq;
     if(wxMode===0){ wxBtn.classList.remove('on'); wxTxt.textContent = 'WX'; iceClear(); return }
-    wxBtn.classList.add('on'); wxTxt.textContent = wxMode===1 ? 'NOW' : '−'+55;
+    wxBtn.classList.add('on'); wxTxt.textContent = wxMode===1 ? 'NOW' : '−'+60;
     wxToast('Loading radar…',3000); wxProbe();
     wxBuild(); wxReport(); iceLoad();
   }
