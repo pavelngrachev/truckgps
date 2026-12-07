@@ -1045,7 +1045,7 @@
   }
   setInterval(updWindBtn,500);
   function pressTxt(){ return (windInfo && windInfo.press!=null) ? (windInfo.press*0.02953).toFixed(2)+' INHG' : RDASH; }
-  var destTempF = null, destSeq = 0;
+  var destTempF = null, destSeq = 0, destTz = null;
   function tempSpan(v){ return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°F' : v+'°F'; }
   function destTxt(){ return destTempF==null ? RDASH : tempSpan(destTempF); }
   function curTempTxt(){ return (windInfo && windInfo.temp!=null) ? tempSpan(Math.round(windInfo.temp)) : RDASH; }
@@ -1057,9 +1057,10 @@
     if(!routeMeta || !dest) return;
     var a = (pos && cum.length && !planFuture()) ? snap(pos.lat,pos.lng).along : 0, total = cum.length ? cum[cum.length-1] : routeMeta.dist;
     var eta = planBase() + Math.max(0,(total-a)/1609.34)/avgSpeed*3600000, my = ++destSeq;
-    var u = 'https://api.open-meteo.com/v1/forecast?latitude='+dest.lat.toFixed(3)+'&longitude='+dest.lng.toFixed(3)+'&hourly=temperature_2m&temperature_unit=fahrenheit&timeformat=unixtime&timezone=GMT&forecast_days=7';
+    var u = 'https://api.open-meteo.com/v1/forecast?latitude='+dest.lat.toFixed(3)+'&longitude='+dest.lng.toFixed(3)+'&hourly=temperature_2m&temperature_unit=fahrenheit&timeformat=unixtime&timezone=auto&forecast_days=7';
     fetch(u).then(function(r){ return r.json() }).then(function(d){
       if(my!==destSeq || !d.hourly || !d.hourly.time) return;
+      if(d.timezone && d.timezone!=='GMT') destTz = d.timezone;
       var H = d.hourly, best = 0, bd = 1e18;
       for(var k=0;k<H.time.length;k++){ var dd = Math.abs(H.time[k]*1000-eta); if(dd<bd){ bd=dd; best=k; } }
       destTempF = Math.round(H.temperature_2m[best]); refreshBar();
@@ -2785,10 +2786,12 @@
     var h = Math.floor(secs/3600), m = Math.round((secs%3600)/60);
     if(m===60){h++;m=0}
     var etaD = new Date(planBase()+(planFuture() ? tripSecsFull() : secs)*1000);
-    var eta = etaD.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-    var dt = etaD.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-    var tz = '';
-    try{ tz = new Intl.DateTimeFormat('en-US',{timeZoneName:'short'}).formatToParts(etaD).filter(function(x){return x.type==='timeZoneName'})[0].value; }catch(e){}
+    // arrival time in the time zone of the destination (falls back to the phone's zone until it is known)
+    var tzo = destTz ? {timeZone:destTz} : {};
+    var eta, dt, tz = '';
+    try{ eta = etaD.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},tzo)); dt = etaD.toLocaleDateString('en-US',Object.assign({month:'short',day:'numeric'},tzo)); }
+    catch(e){ tzo = {}; eta = etaD.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); dt = etaD.toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
+    try{ tz = new Intl.DateTimeFormat('en-US',Object.assign({timeZoneName:'short'},tzo)).formatToParts(etaD).filter(function(x){return x.type==='timeZoneName'})[0].value; }catch(e){}
     info.className = 'route';
     info.style.display = 'flex';
     clearTimeout(infoTimer);
@@ -3014,7 +3017,7 @@
     if(destMarker) map.removeLayer(destMarker);
     routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;detClear();
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
-    mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null;
+    mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null; destTz=null;
     setInfo('Route cleared');
   };
 
