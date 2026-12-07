@@ -202,6 +202,8 @@
   #map.rot{transition:transform .6s linear}
   #attr{position:fixed;left:80px;right:80px;bottom:calc(var(--sb) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
   .arw{width:30px;height:30px}
+  .jamLine{animation:jamPath .9s steps(1) infinite}
+  @keyframes jamPath{0%{opacity:1}50%{opacity:.15}}
   #traBtn.jam{animation:jamBlink .9s steps(1) infinite}
   @keyframes jamBlink{0%{background:#e5484d;border-color:#e5484d;color:#fff}50%{background:var(--panel);border-color:var(--line);color:var(--text)}}
   @keyframes blk{0%,49.99%{opacity:1}50%,100%{opacity:0}}
@@ -1689,7 +1691,7 @@
           if(!bs || ts>=bs*0.75) return;
           var delay = x.length/ts - x.length/bs; if(delay<3) return;
           var a = pts[x.offset], b = pts[sp[i+1] ? sp[i+1].offset : pts.length-1];
-          if(a && b) out.push({a:[a[0],a[1]],b:[b[0],b[1]],delay:delay});
+          if(a && b) out.push({a:[a[0],a[1]],b:[b[0],b[1]],delay:delay,ratio:ts/bs,line:pts.slice(x.offset,(sp[i+1] ? sp[i+1].offset : pts.length-1)+1).map(function(q){ return [q[0],q[1]] })});
         });
       });
       jamData = out; jamUpdate();
@@ -1716,7 +1718,20 @@
     });
     return out;
   }
+  // jams drawn on the route like Google: yellow = slow, red = heavy, both blink
+  var jamLayer = null;
+  function jamDraw(){
+    if(jamLayer){ map.removeLayer(jamLayer); jamLayer = null; }
+    if(!routeMeta || !jamData.length) return;
+    jamLayer = L.layerGroup();
+    jamData.forEach(function(j){
+      if(!j.line || j.line.length<2) return;
+      L.polyline(j.line,{color:j.ratio<0.4 ? '#ff1f1f' : '#ffc400',weight:10,opacity:1,className:'jamLine',interactive:false}).addTo(jamLayer);
+    });
+    jamLayer.addTo(map);
+  }
   function jamUpdate(){
+    jamDraw();
     var tx = document.getElementById('traTxt'); if(!tx) return;
     var txt = 'TRA', jam = false, cl = jamClusters();
     if(cl.length){
@@ -2924,7 +2939,7 @@
   document.getElementById('clear').onclick = function(){
     if(routeLine) map.removeLayer(routeLine);
     if(destMarker) map.removeLayer(destMarker);
-    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;
+    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;jamDraw();
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
     mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null;
     setInfo('Route cleared');
