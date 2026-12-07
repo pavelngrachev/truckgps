@@ -902,12 +902,12 @@
       };
       el.appendChild(rb);
     }
-    function row(r,color){
+    function row(r,color,nobtn){
       var el = document.createElement('div'); el.className = 'it';
       var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = color;
       var sm = document.createElement('small');
       sm.textContent = (r.place||((r.desc ? r.desc.split(';')[0] : '')+(r.st ? (r.desc ? ', ' : '')+r.st : '')))+(r.mi!=null ? ' · '+(r.mi<0.5 ? 'NOW' : (r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi') : '');
-      el.appendChild(b); el.appendChild(sm); wrap(el,r); box.appendChild(el);
+      el.appendChild(b); el.appendChild(sm); if(!nobtn) wrap(el,r); box.appendChild(el);
     }
     var tt = routeMeta ? wxUpdatedAt : sevUpdatedAt, busy = routeMeta ? wxState==='loading' : sevBusyF;
     var bar = document.createElement('div'); bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px 10px;border-bottom:2px solid var(--line);margin-bottom:4px';
@@ -935,7 +935,7 @@
       all.sort(function(x,y){ return x.mi-y.mi });
       all.forEach(function(it){
         var r = it.r;
-        if(it.k==='alert'){ row(r,r.col||'#ff5a5f'); return }
+        if(it.k==='alert'){ row(r,r.col||'#ff5a5f',true); return }
         var el = document.createElement('div'); el.className = 'it';
         var b = document.createElement('b'), sm = document.createElement('small');
         if(it.k==='jam'){
@@ -1989,7 +1989,7 @@
         L.polyline(o.rt.geometry.coordinates.map(function(c){ return [c[1],c[0]] }),{color:o.col,weight:7,opacity:.9,interactive:false}).addTo(detLayer);
       });
       detLayer.addTo(map);
-      try{ map.fitBounds(detLayer.getBounds(),visPad()); }catch(e){}
+      try{ map.fitBounds(detLayer.getBounds(),visPad(70)); }catch(e){}
       var left = (cum.length && pos) ? (cum[cum.length-1]-snap(pos.lat,pos.lng).along)/1609.34 : null;
       var p = document.createElement('div'); detPanel = p;
       p.style.cssText = 'position:fixed;left:8px;right:8px;z-index:1500;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;bottom:'+(window.innerHeight-info.getBoundingClientRect().top+8)+'px';
@@ -2752,10 +2752,11 @@
   }
 
   // free map area: between the top and bottom windows and between the two button columns
-  function visPad(){
+  function visPad(ex){
+    ex = ex||0;
     var bh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bh')) || 60;
     var tb = document.getElementById('turn').getBoundingClientRect().bottom, it = document.getElementById('info').getBoundingClientRect().top;
-    var side = bh + 16 + 12, top = tb + 12, bottom = window.innerHeight - it + 12;
+    var side = bh + 16 + 12 + ex/2, top = tb + 12 + ex, bottom = window.innerHeight - it + 12 + ex;
     return {paddingTopLeft:[side,top],paddingBottomRight:[side,bottom]};
   }
   function draw(route,fit){
@@ -2766,7 +2767,7 @@
     prepRoute(); prepMans(route); drawPins(); lastTrimI = -1; trimRoute(true); loadStations(); loadRouteWx(); loadDestTemp();
     jamData = []; jamUpdate(); jamFetch();
     tollSegs = (route.tollRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,usd:t.usd}; });
-    if(fit && !headingUp){ follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad()); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
+    if(fit && !headingUp){ follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad(70)); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
     updateRouteInfo(null,true);
     updateTurn();
     arrowIntro();
