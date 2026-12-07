@@ -685,7 +685,9 @@
   function tempSpan(v){ return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°F' : v+'°F'; }
   function destTxt(){ return destTempF==null ? RDASH : tempSpan(destTempF); }
   function curTempTxt(){ return (windInfo && windInfo.temp!=null) ? tempSpan(Math.round(windInfo.temp)) : RDASH; }
-  function dpTxt(){ return (windInfo && windInfo.dp!=null) ? 'DP '+Math.round(windInfo.dp)+'°' : 'DP '+RDASH; }
+  function tShort(v){ v=Math.round(v); return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°' : v+'°'; }
+  function ctShort(){ return (windInfo && windInfo.temp!=null) ? tShort(windInfo.temp) : RDASH; }
+  function dpTxt(){ return (windInfo && windInfo.dp!=null) ? 'DP'+Math.round(windInfo.dp)+'°' : 'DP'+RDASH; }
   function rhTxt(){ return (windInfo && windInfo.rh!=null) ? Math.round(windInfo.rh)+'%' : RDASH; }
   function loadDestTemp(){
     if(!routeMeta || !dest) return;
@@ -726,7 +728,7 @@
     info.style.display = 'flex';
     info.innerHTML = '<div class="ln"><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
       +'<div class="ln"><span>'+RDASH+'</span><span style="color:'+pressColor()+'">'+pressTxt()+'</span></div>'
-      +'<div class="ln"><span>'+curTempTxt()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+windTxt()+'</span></div>'
+      +'<div class="ln"><span>'+ctShort()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+windTxt()+'</span></div>'
       +'<div class="ln">'+roadTxt()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>';
     fitBar(); updateAcc();
@@ -2271,7 +2273,7 @@
     clearTimeout(infoTimer);
     var html = '<div class="ln"><span>'+(mi<10 ? mi.toFixed(1) : Math.round(mi).toLocaleString('en-US'))+'</span><span>'+h+':'+(m<10?'0':'')+m+'</span><span class="eta">'+eta+(tz?' '+tz:'')+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
       +'<div class="ln"><span>'+destTxt()+'</span><span style="color:'+pressColor()+'">'+pressTxt()+'</span></div>'
-      +'<div class="ln"><span>'+curTempTxt()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+windTxt()+' '+routeWindTxt()+'</span>'+(wxSpan()||RDASH)+'</div>'
+      +'<div class="ln"><span>'+ctShort()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+routeWindTxt()+'</span>'+(wxSpan()||RDASH)+'</div>'
       +'<div class="ln">'+roadTxt()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>';
     if(html!==lastBar){ info.innerHTML = html; lastBar = html; }
