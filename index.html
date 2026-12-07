@@ -377,7 +377,7 @@
 
   var specsR={
     0:{id:'layerBtn',hide:true,skey:'xmap',html:'MAP',label:'Map type'},
-    1:{id:'wxBtn',html:'WX',label:'WX'},
+    1:{id:'wxBtn',hide:true,skey:'xwx',html:'WX',label:'WX'},
     2:{id:'myBtn',hide:true,skey:'xmy',slot:{id:'mileBtn',key:'xmy',cls:'mile',html:'<span id="mileTxt" style="color:#e5484d">--</span>',label:'Mile marker'},key:'e3',html:'MY',label:'My saved places along the route'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
@@ -419,13 +419,13 @@
   // default order = the arrangement from the user's screenshot (used when nothing is saved on this phone/browser)
   var pref={
     L:['e12','xpoi','xmap','xinf','xset','xmy','e13'],
-    R:['wxBtn','xtra','e4','e5','e11','e9','e10']
+    R:['xwx','xtra','e4','e5','e11','e9','e10']
   };
   if(pref.R.length===n && pref.L.length===n && pref.R.concat(pref.L).every(function(k){return btns[k]})) plan=pref;
   try{
     var sv=JSON.parse(localStorage.getItem('layout5')||'null');
     if(sv){
-      ['colR','colL'].forEach(function(c){ if(sv[c]) sv[c] = sv[c].map(function(k){ return k==='e14' ? 'xtra' : k }); });
+      ['colR','colL'].forEach(function(c){ if(sv[c]) sv[c] = sv[c].map(function(k){ return k==='e14' ? 'xtra' : (k==='wxBtn' ? 'xwx' : k) }); });
       var used={}, p2={R:[],L:[]};
       [['R','colR'],['L','colL']].forEach(function(pr){
         (sv[pr[1]]||[]).forEach(function(key){
@@ -920,7 +920,12 @@
       sevRender(box,false);
       if(!routeMeta) setTimeout(function(){ if(document.getElementById('sevPop').classList.contains('open')) sevFill() },4000);
     };
-    bar.appendChild(ag); bar.appendChild(rb); box.appendChild(bar);
+    var wb = document.createElement('button'), wxb = document.getElementById('wxBtn');
+    function wbPaint(){ var on = wxb && wxb.classList.contains('on'); wb.style.background = on ? '#e5484d' : 'var(--line)'; wb.style.color = on ? '#fff' : 'var(--text)'; }
+    wb.textContent = 'WX'; wb.style.cssText = 'flex:none;width:64px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;'; wbPaint();
+    wb.onclick = function(){ if(wxb) wxb.classList.toggle('on'); wbPaint(); };
+    var rt2 = document.createElement('div'); rt2.style.cssText = 'display:flex;gap:8px;flex:none'; rt2.appendChild(wb); rt2.appendChild(rb);
+    bar.appendChild(ag); bar.appendChild(rt2); box.appendChild(bar);
     if(routeMeta){
       head('On your route');
       var all = [];
@@ -938,7 +943,7 @@
           var tx = document.createElement('div'); tx.style.cssText = 'flex:1;min-width:0'; tx.appendChild(b); tx.appendChild(sm);
           el.style.cssText = 'display:flex;align-items:center;gap:10px'; el.appendChild(tx);
           var db = document.createElement('button'); db.textContent = 'Detour';
-          db.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#ff9f1a;color:#000';
+          db.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;background:var(--line);color:var(--text)';
           db.onclick = function(ev){ ev.stopPropagation(); document.getElementById('sevPop').classList.remove('open'); detourStart(); };
           el.appendChild(db); box.appendChild(el); return;
         }
@@ -2620,7 +2625,7 @@
     var pn = document.getElementById('stPanel'); if(!pn || !pn.classList.contains('open')) return;
     var head = document.getElementById('stHead'), box = document.getElementById('stList'), isW = stMode==='ws';
     var list = isW ? stations : rests, a = (pos && cum.length) ? snap(pos.lat,pos.lng).along : 0;
-    head.textContent = (isW ? 'Weigh stations (DOT) on your route' : 'Rest areas on your route') + ' — miles to the turn (estimated)'+(isW ? '. Data: HERE only, the next 150 miles from you.' : '');
+    head.textContent = (isW ? 'Weigh stations (DOT) on your route' : 'Rest areas on your route') + ' — miles to the turn (estimated)'+'. Data: HERE only, the next 150 miles from you.';
     box.innerHTML = '';
     if(!routeMeta){ box.innerHTML = '<div class="it"><small>Build a route first.</small></div>'; return }
     var shown = 0;
@@ -2686,7 +2691,7 @@
     var mySeq=++wsSeq;
     var minLa=90,maxLa=-90,minLo=180,maxLo=-180;
     routePts.forEach(function(p){ if(p.lat<minLa)minLa=p.lat; if(p.lat>maxLa)maxLa=p.lat; if(p.lng<minLo)minLo=p.lng; if(p.lng>maxLo)maxLo=p.lng; });
-    var cached = !!(stBox && minLa>=stBox[0] && minLo>=stBox[1] && maxLa<=stBox[2] && maxLo<=stBox[3]);
+    var cached = true;   // OpenStreetMap is no longer used for stations
     var hereFresh = !!hereKey && (Date.now()-hereAt>60000 || !hereRaw.length);
     if(cached && !hereFresh){ computeStations(); wsState='ok'; updateWs(); return; }
     var m=0.15, box=[minLa-m,minLo-m,maxLa+m,maxLo+m], bb=box.join(',');
@@ -2698,8 +2703,8 @@
       if(mySeq!==wsSeq) return;
       if(res[0]){ osmRaw = res[0]; stBox = box; }
       if(res[1]){ hereRaw = res[1]; hereAt = Date.now(); }
-      stRaw = osmRaw.filter(function(x){ return x.kind==='ra' }).concat(hereRaw);   // weigh stations: HERE only
-      if(!cached && !res[0] && !res[1] && !stRaw.length){ wsState='error'; updateWs(); return; }
+      stRaw = hereRaw;   // weigh stations and rest areas: HERE only
+      if(hereFresh && !res[1] && !stRaw.length){ wsState='error'; updateWs(); return; }
       computeStations(); wsState='ok'; updateWs();
     });
   }
