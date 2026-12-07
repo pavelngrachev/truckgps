@@ -1221,8 +1221,11 @@
     map.stop(); map.setView(t,z,{animate:false});
     setTimeout(function(){ programmatic = false },900);
   }
-  if(zout) zout.onclick = function(){ if(zout.classList.contains('rd')) driveView(); else stepZoom(1); };
-  if(zout && window.MutationObserver) new MutationObserver(function(){ zout.classList.toggle('rd',recenter.classList.contains('show')); }).observe(recenter,{attributes:true,attributeFilter:['class']});
+  // red while the map is away from me OR the route preview is still waiting for the 2 mi press (works in either order with the compass)
+  var zoutPend = false;
+  function zoutPaint(){ if(zout) zout.classList.toggle('rd',zoutPend || recenter.classList.contains('show')); }
+  if(zout) zout.onclick = function(){ var was = zout.classList.contains('rd'); zoutPend = false; if(was) driveView(); else stepZoom(1); zoutPaint(); };
+  if(zout && window.MutationObserver) new MutationObserver(zoutPaint).observe(recenter,{attributes:true,attributeFilter:['class']});
   map.on('zoomend moveend', updateScale);
   updateScale();
 
@@ -2800,7 +2803,7 @@
     prepRoute(); prepMans(route); drawPins(); lastTrimI = -1; trimRoute(true); loadStations(); loadRouteWx(); loadDestTemp();
     jamData = []; jamUpdate(); jamFetch();
     tollSegs = (route.tollRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,usd:t.usd}; });
-    if(fit && !headingUp){ follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad(70)); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
+    if(fit && !headingUp){ zoutPend = true; zoutPaint(); follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad(70)); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
     updateRouteInfo(null,true);
     updateTurn();
     arrowIntro();
@@ -3049,7 +3052,7 @@
   document.getElementById('clear').onclick = function(){
     if(routeLine) map.removeLayer(routeLine);
     if(destMarker) map.removeLayer(destMarker);
-    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;detClear();
+    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;detClear();zoutPend=false;zoutPaint();
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
     mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null; destTz=null;
     setInfo('Route cleared');
