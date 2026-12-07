@@ -748,17 +748,21 @@
   }, 2000);
   // --- severe weather anywhere in the 48 states (NWS alerts) ---
   var sevAll = [], sevZone = {}, sevRows = [], sevSeq = 0;
-  var SEV_EVENTS = ['Tornado Warning','Hurricane Warning','Tropical Storm Warning','Storm Surge Warning','Ice Storm Warning','Freezing Rain Advisory','Freezing Fog Advisory','Blizzard Warning','Winter Storm Warning','Heavy Snow Warning','Snow Squall Warning','Severe Thunderstorm Warning','Flash Flood Warning'];
-    function sevClass(ev,pr){
-    if(/tornado/i.test(ev)) return {type:'TO',color:'red',rank:100};
-    if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU',color:'red',rank:99};
-    if(/ice storm|freezing/i.test(ev)) return {type:'IC',color:'purple',rank:91};
-    if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'SN',color:'red',rank:86};
-    if(/severe thunderstorm/i.test(ev)){
-      var h = pr && pr.maxHailSize ? parseFloat([].concat(pr.maxHailSize)[0]) : 0;
-      return h>=1 ? {type:'HA',color:'red',rank:75} : {type:'SVR',color:'red',rank:71};
-    }
-    if(/flash flood/i.test(ev)) return {type:'FF',color:'red',rank:70};
+  // alerts that matter to a driver on the road (official NWS names) with a severity rank
+  var DRIVER = [['Tornado Warning',100],['Hurricane Warning',99],['Extreme Wind Warning',98],['Tropical Storm Warning',97],['Storm Surge Warning',96],['Blizzard Warning',95],['Ice Storm Warning',94],['Winter Storm Warning',90],['Snow Squall Warning',89],['Flash Flood Warning',88],['Severe Thunderstorm Warning',87],['Dust Storm Warning',86],['High Wind Warning',85],['Freezing Rain Advisory',84],['Lake Effect Snow Warning',83],['Tornado Watch',80],['Hurricane Watch',79],['Winter Weather Advisory',70],['Dense Fog Advisory',66],['Freezing Fog Advisory',65],['Wind Advisory',64],['Blowing Dust Advisory',63],['Dense Smoke Advisory',62],['Avalanche Warning',61],['Flood Warning',60],['Extreme Cold Warning',58],['Winter Storm Watch',55],['Flash Flood Watch',52],['Severe Thunderstorm Watch',50]];
+  var DRV = {}; DRIVER.forEach(function(d){ DRV[d[0]] = d[1]; });
+  function canCode(nm){
+    nm = nm.toLowerCase();
+    if(/tornado/.test(nm)) return ['TO.W',100];
+    if(/hurricane/.test(nm)) return ['HU.W',99];
+    if(/tropical|storm surge/.test(nm)) return ['TR.W',97];
+    if(/blizzard/.test(nm)) return ['BZ.W',95];
+    if(/freezing rain|freezing drizzle|ice storm/.test(nm)) return ['ZR.W',94];
+    if(/winter storm/.test(nm)) return ['WS.W',90];
+    if(/snow squall/.test(nm)) return ['SQ.W',89];
+    if(/snowfall|heavy snow/.test(nm)) return ['WS.W',90];
+    if(/flash flood/.test(nm)) return ['FF.W',88];
+    if(/severe thunderstorm/.test(nm)) return ['SV.W',87];
     return null;
   }
   function geoCenter(g){
@@ -769,25 +773,18 @@
     return {lat:la/ring.length,lng:lo/ring.length};
   }
   var SEV_MARINE = /^(AM|AN|GM|LC|LE|LH|LM|LO|LS|PH|PK|PM|PS|PZ|SL)$/;
-  function canClass(nm){
-    nm = nm.toLowerCase();
-    if(/tornado/.test(nm)) return {type:'TO',color:'red',rank:100};
-    if(/hurricane|tropical|storm surge/.test(nm)) return {type:'HU',color:'red',rank:99};
-    if(/freezing rain|freezing drizzle|ice storm/.test(nm)) return {type:'IC',color:'purple',rank:91};
-    if(/blizzard|winter storm|snowfall|snow squall|heavy snow/.test(nm)) return {type:'SN',color:'red',rank:86};
-    if(/severe thunderstorm/.test(nm)) return {type:/hail/.test(nm) ? 'HA' : 'SVR',color:'red',rank:/hail/.test(nm) ? 75 : 71};
-    if(/flash flood/.test(nm)) return {type:'FF',color:'red',rank:70};
-    return null;
-  }
   function sevLoadUS(){
-    return fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert&event='+encodeURIComponent(SEV_EVENTS.join(','))).then(function(r){ return r.json() }).then(function(j){
+    return getTypes().then(function(list){
+      var names = DRIVER.map(function(d){ return d[0] }).filter(function(n){ return !list || !list.length || list.indexOf(n)>=0 });
+      return fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert&event='+encodeURIComponent(names.join(',')));
+    }).then(function(r){ return r.json() }).then(function(j){
         var out = [];
         (j.features||[]).forEach(function(f){
-          var pr = f.properties||{}, c = sevClass(pr.event||'',pr.parameters); if(!c) return;
+          var pr = f.properties||{}, nm = pr.event||'', rk = DRV[nm]; if(!rk) return;
           var ugc = (pr.geocode && pr.geocode.UGC && pr.geocode.UGC[0]) || '', st = ugc.slice(0,2);
           if(/^(HI|PR|VI|GU|AS|MP)$/.test(st) || (ugc.charAt(2)==='Z' && SEV_MARINE.test(st))) return;
           var ct = geoCenter(f.geometry), zones = pr.affectedZones||[];
-          out.push({type:c.type,color:c.color,rank:c.rank,ev:pr.event,st:st,desc:pr.areaDesc||'',lat:ct?ct.lat:null,lng:ct?ct.lng:null,zone:zones[0]||null});
+          out.push({type:vtecCode(nm)||nm,rank:rk,ev:nm,st:st,desc:pr.areaDesc||'',lat:ct?ct.lat:null,lng:ct?ct.lng:null,zone:zones[0]||null});
         });
         return out;
       }).catch(function(){ return null });
@@ -799,9 +796,9 @@
         (j.features||[]).forEach(function(f){
           var p = f.properties||{}, nm = String(p.alert_name_en||p.alert_short_name_en||'');
           if(p.alert_type && !/warning/i.test(p.alert_type)) return;
-          var c = canClass(nm+' '+(p.alert_short_name_en||'')); if(!c) return;
+          var c = canCode(nm+' '+(p.alert_short_name_en||'')); if(!c) return;
           var ct = geoCenter(f.geometry); if(!ct) return;
-          out.push({type:c.type,color:c.color,rank:c.rank,ev:nm.replace(/^\w/,function(m){ return m.toUpperCase() }),st:'CA',desc:String(p.feature_name_en||''),lat:ct.lat,lng:ct.lng,zone:null});
+          out.push({type:c[0],rank:c[1],ev:nm.replace(/^\w/,function(m){ return m.toUpperCase() }),st:'CA',desc:String(p.feature_name_en||''),lat:ct.lat,lng:ct.lng,zone:null});
         });
         return out;
       }).catch(function(){ return null });
@@ -820,7 +817,7 @@
     var best = null; sevAll.forEach(function(x){ if(!best || x.rank>best.rank) best = x; });
     t.className = ''; t.style.color = '#fff';
     bt.classList.toggle('alert',!!best);
-    t.textContent = best ? best.type : 'CL';
+    t.textContent = best ? best.type : 'CL'; t.style.fontSize = best && best.type.length>3 ? '17px' : '';
   }
   function sevRender(box,loading){
     box.innerHTML = '';
@@ -828,7 +825,7 @@
     if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active right now.</small></div>'; return }
     sevRows.forEach(function(r){
       var el = document.createElement('div'); el.className = 'it';
-      var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = WXC[r.color];
+      var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = SIGC[(r.type.split('.')[1]||'W')]||'#ff5a5f';
       var sm = document.createElement('small');
       sm.textContent = (r.place||r.desc.split(';')[0]+(r.st ? ', '+r.st : ''))+(r.mi!=null ? ' · '+(r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi' : '');
       el.appendChild(b); el.appendChild(sm); box.appendChild(el);
@@ -2254,6 +2251,7 @@
     wxPop.classList.add('full','open');
   }
   var WX_TYPES = null;
+  function getTypes(){ return WX_TYPES ? Promise.resolve(WX_TYPES) : fetch('https://api.weather.gov/alerts/types').then(function(r){ return r.json() }).then(function(j){ WX_TYPES = j.eventTypes||[]; return WX_TYPES }).catch(function(){ return null }); }
   var SIGW = {warning:'W',watch:'A',advisory:'Y',statement:'S',forecast:'F',outlook:'O',synopsis:'N',emergency:'W'};
   var SIGC = {W:'#ff5a5f',A:'#ffd23f',Y:'#ffd23f',S:'#9aa7b2',F:'#9aa7b2',O:'#9aa7b2',N:'#9aa7b2'};
   var PHEN = {'blizzard':'BZ','winter storm':'WS','winter weather':'WW','snow':'SN','heavy snow':'HS','lake effect snow':'LE','blowing snow':'BS','snow squall':'SQ','sleet':'IP','heavy sleet':'HP','freezing rain':'ZR','ice storm':'IS','freeze':'FZ','freezing fog':'ZF','frost':'FR','wind chill':'WC','extreme cold':'EC','cold weather':'CW','wind':'WI','high wind':'HW','lake wind':'LW','brisk wind':'BW','extreme wind':'EW','dense fog':'FG','dense smoke':'SM','heat':'HT','excessive heat':'EH','blowing dust':'DU','dust storm':'DS','flood':'FL','areal flood':'FA','flash flood':'FF','coastal flood':'CF','lakeshore flood':'LS','severe thunderstorm':'SV','tornado':'TO','red flag':'FW','fire weather':'FW','hurricane':'HU','tropical storm':'TR','storm surge':'SS','typhoon':'TY','gale':'GL','hurricane force wind':'HF','storm':'SR','small craft':'SC','high surf':'SU','tsunami':'TS','ashfall':'AF','volcanic ashfall':'AF','air stagnation':'AS','air quality alert':'AQ','beach hazards':'BH','rip current':'RP','low water':'LO','avalanche':'AV','earthquake':'EQ','volcano':'VO','debris flow':'DF','heavy freezing spray':'UP','freezing spray':'ZY','hydrologic':'HY'};
@@ -2263,20 +2261,36 @@
     return p+'.'+SIGW[m[2].toLowerCase()];
   }
   function wxOfficial(el){
-    el.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;padding-bottom:6px">Official NWS alerts (live list)</div><small style="color:var(--mute)">Loading…</small>';
-    var get = WX_TYPES ? Promise.resolve(WX_TYPES) : fetch('https://api.weather.gov/alerts/types').then(function(r){ return r.json() }).then(function(j){ WX_TYPES = j.eventTypes||[]; return WX_TYPES });
-    get.then(function(list){
-      var ord = {W:0,A:1,Y:2,S:3,F:4,O:5,N:6};
-      var rows = list.map(function(n){ var c = vtecCode(n); return {n:n,c:c,k:c ? ord[c.split('.')[1]] : 9}; });
-      rows.sort(function(a,b){ return a.k-b.k || a.n.localeCompare(b.n) });
-      el.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;padding-bottom:6px">Official NWS alerts · '+rows.length+' types (code = VTEC: event.level, W warning · A watch · Y advisory · S statement)</div>';
-      rows.forEach(function(r){
-        var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;align-items:baseline;padding:3px 0';
-        var k = document.createElement('b'); k.textContent = r.c||'—'; k.style.cssText = 'flex:none;min-width:78px;font-size:14px;color:'+(r.c ? SIGC[r.c.split('.')[1]] : 'var(--mute)');
-        var v = document.createElement('small'); v.textContent = r.n; v.style.cssText = 'font-size:12px;color:var(--mute);line-height:1.3';
-        row.appendChild(k); row.appendChild(v); el.appendChild(row);
+    var HD = 'font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;padding-bottom:6px';
+    function addRow(par,c,n,flash){
+      var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;align-items:baseline;padding:3px 0';
+      var k = document.createElement('b'); k.textContent = c||'—'; if(flash && c) k.className = 'flash';
+      k.style.cssText = 'flex:none;min-width:78px;font-size:14px;color:'+(c ? SIGC[c.split('.')[1]] : 'var(--mute)');
+      var v = document.createElement('small'); v.textContent = n; v.style.cssText = 'font-size:12px;color:var(--mute);line-height:1.3';
+      row.appendChild(k); row.appendChild(v); par.appendChild(row);
+    }
+    el.innerHTML = '<div style="'+HD+'">Official NWS alerts that matter on the road (code = VTEC: event.level, W warning · A watch · Y advisory)</div>';
+    var lv = {W:0,A:1,Y:2};
+    DRIVER.slice().sort(function(a,b){ var ca = vtecCode(a[0]), cb = vtecCode(b[0]); return (lv[ca.split('.')[1]]||0)-(lv[cb.split('.')[1]]||0) || b[1]-a[1]; })
+      .forEach(function(d){ addRow(el,vtecCode(d[0]),d[0],true); });
+    var more = document.createElement('button'); more.textContent = 'Show all NWS alert types';
+    more.style.cssText = 'margin-top:10px;width:100%;padding:11px;font-size:15px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)';
+    var all = document.createElement('div');
+    more.onclick = function(){
+      if(all.childNodes.length){ all.innerHTML = ''; more.textContent = 'Show all NWS alert types'; return }
+      all.innerHTML = '<small style="color:var(--mute)">Loading…</small>';
+      getTypes().then(function(list){
+        all.innerHTML = '';
+        if(!list){ all.innerHTML = '<small style="color:var(--mute)">Could not load the NWS list.</small>'; return }
+        var ord = {W:0,A:1,Y:2,S:3,F:4,O:5,N:6};
+        var rows = list.map(function(n){ var c = vtecCode(n); return {n:n,c:c,k:c ? ord[c.split('.')[1]] : 9}; });
+        rows.sort(function(a,b){ return a.k-b.k || a.n.localeCompare(b.n) });
+        var h = document.createElement('div'); h.style.cssText = HD+';padding-top:8px'; h.textContent = 'All NWS alert types · '+rows.length; all.appendChild(h);
+        rows.forEach(function(r){ addRow(all,r.c,r.n,false); });
+        more.textContent = 'Hide the full list';
       });
-    }).catch(function(){ el.innerHTML = '<small style="color:var(--mute)">Could not load the official NWS list.</small>'; });
+    };
+    el.appendChild(more); el.appendChild(all);
   }
   document.getElementById('wxClose').onclick = function(){ wxPop.classList.remove('open') };
   info.addEventListener('click',function(){ if(wxPop.classList.contains('open')){ wxPop.classList.remove('open'); return; } if(routeMeta && info.className==='route') openWx(); });
