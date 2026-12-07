@@ -102,6 +102,8 @@
   #zinBtn.show{background:#e5484d;border-color:#e5484d;color:#fff}
   .fab.lim{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111;font-size:19px;font-weight:700}
   #limTxt{font-size:19px}
+  .fab.mile.on{background:#0a7d3e;border-color:#fff;color:#fff;box-shadow:inset 0 0 0 3px #0a7d3e;font-size:19px;font-weight:700}
+  #mileTxt{font-size:19px;font-weight:700}
   .fab.lim.over{animation:limBlink .8s steps(1) infinite}
   @keyframes limBlink{0%{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111}50%{background:#e5484d;border-color:#e5484d;color:#fff;box-shadow:inset 0 0 0 3px #fff}}
   .fab.lim.over #limTxt{color:inherit !important}
@@ -140,11 +142,18 @@
 
   #info{position:absolute;z-index:1000;left:8px;right:8px;bottom:calc(var(--sb) + 8px);height:calc(var(--bh,60px)*2 + 8px);background:var(--panel);border:2px solid var(--line);border-radius:var(--r,13px);padding:0 14px;font-size:19px;font-weight:500;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
   #info small{display:block;font-weight:500;color:var(--mute);font-size:14px;line-height:1.25}
-  #info.route{flex-direction:column;align-items:flex-start;justify-content:center;padding:0 14px;font-size:19px;font-weight:500}
-  #info.route .ln{display:flex;justify-content:flex-start;align-items:baseline;column-gap:.28em;line-height:1.04;height:1.04em;white-space:nowrap;letter-spacing:-.01em}
+  #info.route{flex-direction:column;align-items:flex-start;justify-content:space-evenly;padding:0 14px;font-size:19px;font-weight:500}
+  #info.route .ln{display:flex;flex:none;width:100%;justify-content:flex-start;align-items:baseline;column-gap:.28em;line-height:1.04;height:1.04em;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
   #info.route .ln span{white-space:nowrap}
   #info.route .ln span.eta{color:inherit}
   #info.route .ln span.rt{margin-left:auto}
+  #info.route .wc{display:inline-block;flex:none}
+  #info.route .ct{min-width:1.7em}
+  #info.route .cd{min-width:3.1em}
+  #info.route .ch{min-width:2.7em}
+  #info.route .cp{min-width:2.6em}
+  #info.route .cw{min-width:5em}
+  #info.route .ck{min-width:1.6em}
   #wsBtn.bad,#raBtn.bad{animation:blk 1s infinite}
   #info.route b{font-size:19px;font-weight:700;line-height:1.05;white-space:nowrap}
   #info.route small{font-size:12px;font-weight:600;color:var(--mute)}
@@ -357,7 +366,7 @@
   var specsR={
     0:{id:'layerBtn',hide:true,skey:'xmap',html:'MAP',label:'Map type'},
     1:{id:'wxBtn',html:'WX',label:'WX'},
-    2:{id:'myBtn',hide:true,skey:'xmy',key:'e3',html:'MY',label:'My saved places along the route'},
+    2:{id:'myBtn',hide:true,skey:'xmy',slot:{id:'mileBtn',key:'xmy',cls:'mile',html:'<span id="mileTxt" style="color:#e5484d">--</span>',label:'Mile marker'},key:'e3',html:'MY',label:'My saved places along the route'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',key:'e6',html:'POI',label:'Truck stops'}
@@ -377,7 +386,7 @@
   ['R','L'].forEach(function(k){
     for(var i=0;i<n;i++){
       var spec=(k==='R'?specsR:specsL)[i];
-      if(spec && spec.hide){ var h=document.createElement('button'); h.id=spec.id; h.innerHTML=spec.html; h.setAttribute('aria-label',spec.label); if(spec.id==='gpsBtn') h.className='bad'; hbox.appendChild(h); spec={empty:true,text:'',key:spec.skey}; }
+      if(spec && spec.hide){ var h=document.createElement('button'); h.id=spec.id; h.innerHTML=spec.html; h.setAttribute('aria-label',spec.label); if(spec.id==='gpsBtn') h.className='bad'; hbox.appendChild(h); spec=spec.slot||{empty:true,text:'',key:spec.skey}; }
       var b=document.createElement('button');
       var tag=document.createElement('i'); tag.textContent=num;
       b.className='fab';
@@ -670,9 +679,9 @@
     if(!P || P.tF==null) return RDASH;
     var ih = P.hpa!=null ? P.hpa*0.02953 : null, pc = ih==null ? '' : (ih<29.80 ? '#4da3ff' : (ih>30.20 ? '#ff5a5f' : ''));
     var w = {dir:P.dir,spd:P.spd,gust:P.gust};
-    return '<span>'+tShort(P.tF)+'</span> <span>'+(P.dpF!=null ? 'DP'+Math.round(P.dpF)+'°' : 'DP--')+'</span> <span>'+(P.rh!=null ? Math.round(P.rh)+'%' : '--')+'</span> '
-      +'<span'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+'</span> '
-      +(P.spd!=null ? '<span>'+fmtWind(w,heading)+'</span>' : '<span>--</span>')+' '+codeHtml+(loc ? ' <span>'+loc+'</span>' : '');
+    return '<span class="wc ct">'+tShort(P.tF)+'</span><span class="wc cd">'+(P.dpF!=null ? 'DP'+Math.round(P.dpF)+'°' : 'DP--')+'</span><span class="wc ch">'+(P.rh!=null ? Math.round(P.rh)+'%' : '--')+'</span>'
+      +'<span class="wc cp"'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+'</span> '
+      +(P.spd!=null ? '<span class="wc cw">'+fmtWind(w,heading)+'</span>' : '<span class="wc cw">--</span>')+'<span class="wc ck">'+codeHtml+'</span>'+(loc ? '<span>'+loc+'</span>' : '');
   }
   function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),wxCode(windInfo),'') : RDASH; }
   // worst weather ahead on the route
@@ -724,6 +733,36 @@
     if(!gpsLost && Date.now()-lastFixT>25000) gpsLost = true;
     updateAcc();
   }, 2000);
+  // mile marker: nearest OSM milestone to the car (cached in a 5 km window)
+  var msData = [], msCenter = null, msBusy = false, msTry = 0;
+  function loadMiles(){
+    if(!pos || msBusy || Date.now()-msTry<20000) return;
+    if(msCenter && msCenter.distanceTo(pos)<2500) return;
+    msBusy = true; msTry = Date.now();
+    var c = L.latLng(pos.lat,pos.lng);
+    ovp('[out:json][timeout:20];node(around:5000,'+c.lat.toFixed(5)+','+c.lng.toFixed(5)+')[highway=milestone];out;').then(function(d){
+      var arr = [];
+      (d.elements||[]).forEach(function(e){
+        var t = e.tags||{}, raw = t.distance!=null ? t.distance : (t.pk!=null ? t.pk : (t.ref!=null ? t.ref : t.name));
+        var m = /\d+(?:\.\d+)?/.exec(raw==null ? '' : String(raw));
+        if(m) arr.push({lat:e.lat,lng:e.lon,mile:Math.round(parseFloat(m[0])),road:String(t['highway:ref']||t.road||'')});
+      });
+      msData = arr; msCenter = c; msBusy = false; updMile();
+    }).catch(function(){ msBusy = false; });
+  }
+  function updMile(){
+    var t = document.getElementById('mileTxt'), b = document.getElementById('mileBtn');
+    if(!t || !b) return;
+    var best = null, bd = 1e9;
+    if(pos) msData.forEach(function(m){
+      var d = pos.distanceTo(L.latLng(m.lat,m.lng));
+      if(d<bd){ bd = d; best = m; }
+    });
+    var ok = best && bd<=900;
+    t.textContent = ok ? best.mile : '--'; t.style.color = ok ? '#fff' : '#e5484d';
+    b.classList.toggle('on',!!ok);
+  }
+  setInterval(function(){ loadMiles(); updMile(); },3000);
   var wAng = {w:0,r:0}, wHas = {w:false,r:false};
   function unwrapA(k,t){
     if(!wHas[k]){ wHas[k] = true; wAng[k] = t; return t }
@@ -773,13 +812,14 @@
   }
   function elevTxt(){ return altFt==null ? RDASH : altFt.toLocaleString('en-US'); }
   function fitBar(){
-    info.style.fontSize='';
-    var lns = info.querySelectorAll('.ln'), cs = getComputedStyle(info), w = info.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    var lns = info.querySelectorAll('.ln'); if(!lns.length) return;
+    info.style.fontSize = '19px';
+    var cs = getComputedStyle(info), w = info.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight), H = info.clientHeight, f = 19;
     [].forEach.call(lns,function(l){
-      l.style.fontSize=''; l.style.height='';
-      var sw = l.scrollWidth, base = parseFloat(getComputedStyle(l).fontSize);
-      if(sw>w && w>0){ var f = Math.max(11,base*w/sw*0.98); l.style.fontSize = f+'px'; l.style.height = '1.04em'; }
+      var sw = l.scrollWidth; if(sw>w && w>0) f = Math.min(f,19*w/sw*0.985);
     });
+    f = Math.min(f,(H-6*3)/(lns.length*1.04));
+    info.style.fontSize = Math.max(10,f)+'px';
   }
   window.addEventListener('resize', fitBar);
   function showIdleBar(){
@@ -971,7 +1011,7 @@
   if(homeFace==null) homeFace = HOME_FACE;
   function homeTxt(){
     if(!homeLoc || !homeWx) return RDASH;
-    return '<span style="color:#ff9f1a">'+wxLine(homeWx,homeFace,wxCode(homeWx),'')+'</span>';
+    return '<span style="display:contents;color:#ff9f1a">'+wxLine(homeWx,homeFace,wxCode(homeWx),'')+'</span>';
   }
   function loadHomeWx(){
     if(!homeLoc || homeBusy) return;
