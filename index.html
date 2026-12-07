@@ -195,6 +195,8 @@
   #sevList .it b,#trkList .it b,#wxList .it b{display:block;font-size:14px}
   #sevList .it small,#trkList .it small,#wxList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
   #trkList .mapb{flex:none;border:0;border-radius:8px;background:var(--line);color:var(--text);padding:9px 11px;font-size:13px;font-weight:600}
+  #sevBtn.alert{animation:jamBlink .9s steps(1) infinite}
+  .pop.full{position:fixed !important;left:8px !important;right:8px !important;top:calc(env(safe-area-inset-top,0px) + 8px) !important;bottom:calc(var(--sb) + 8px) !important;transform:none !important;z-index:1300 !important;min-width:0 !important;max-width:none !important;width:auto !important;height:auto !important}
   #sevClose,#trkClose,#setClose,#infoClose,#tripClose,#tripReset{width:100%;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
   #map.rot{transition:transform .6s linear}
   #attr{position:fixed;left:80px;right:80px;bottom:calc(var(--sb) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
@@ -745,17 +747,16 @@
   // --- severe weather anywhere in the 48 states (NWS alerts) ---
   var sevAll = [], sevZone = {}, sevRows = [], sevSeq = 0;
   var SEV_EVENTS = ['Tornado Warning','Hurricane Warning','Tropical Storm Warning','Storm Surge Warning','Ice Storm Warning','Freezing Rain Advisory','Freezing Fog Advisory','Blizzard Warning','Winter Storm Warning','Heavy Snow Warning','Snow Squall Warning','Severe Thunderstorm Warning','Flash Flood Warning'];
-  var SEV_NAME = {TO:'Tornado',HU:'Hurricane / tropical storm',IC:'Ice / freezing rain',SN:'Heavy snow / blizzard',HA:'Hail',RA:'Thunderstorm / flash flood'};
-  function sevClass(ev,pr){
+    function sevClass(ev,pr){
     if(/tornado/i.test(ev)) return {type:'TO',color:'red',rank:100};
     if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU',color:'red',rank:99};
     if(/ice storm|freezing/i.test(ev)) return {type:'IC',color:'purple',rank:91};
     if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'SN',color:'red',rank:86};
     if(/severe thunderstorm/i.test(ev)){
       var h = pr && pr.maxHailSize ? parseFloat([].concat(pr.maxHailSize)[0]) : 0;
-      return h>=1 ? {type:'HA',color:'red',rank:75} : {type:'RA',color:'red',rank:71};
+      return h>=1 ? {type:'HA',color:'red',rank:75} : {type:'SVR',color:'red',rank:71};
     }
-    if(/flash flood/i.test(ev)) return {type:'RA',color:'red',rank:70};
+    if(/flash flood/i.test(ev)) return {type:'FF',color:'red',rank:70};
     return null;
   }
   function geoCenter(g){
@@ -765,31 +766,64 @@
     var la = 0, lo = 0; ring.forEach(function(p){ lo += p[0]; la += p[1]; });
     return {lat:la/ring.length,lng:lo/ring.length};
   }
-  function sevLoad(){
-    if(sevBusyF) return; sevBusyF = true;
-    fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert&event='+encodeURIComponent(SEV_EVENTS.join(',')))
-      .then(function(r){ return r.json() }).then(function(j){
+  var SEV_MARINE = /^(AM|AN|GM|LC|LE|LH|LM|LO|LS|PH|PK|PM|PS|PZ|SL)$/;
+  function canClass(nm){
+    nm = nm.toLowerCase();
+    if(/tornado/.test(nm)) return {type:'TO',color:'red',rank:100};
+    if(/hurricane|tropical|storm surge/.test(nm)) return {type:'HU',color:'red',rank:99};
+    if(/freezing rain|freezing drizzle|ice storm/.test(nm)) return {type:'IC',color:'purple',rank:91};
+    if(/blizzard|winter storm|snowfall|snow squall|heavy snow/.test(nm)) return {type:'SN',color:'red',rank:86};
+    if(/severe thunderstorm/.test(nm)) return {type:/hail/.test(nm) ? 'HA' : 'SVR',color:'red',rank:/hail/.test(nm) ? 75 : 71};
+    if(/flash flood/.test(nm)) return {type:'FF',color:'red',rank:70};
+    return null;
+  }
+  function sevLoadUS(){
+    return fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert&event='+encodeURIComponent(SEV_EVENTS.join(','))).then(function(r){ return r.json() }).then(function(j){
         var out = [];
         (j.features||[]).forEach(function(f){
           var pr = f.properties||{}, c = sevClass(pr.event||'',pr.parameters); if(!c) return;
           var ugc = (pr.geocode && pr.geocode.UGC && pr.geocode.UGC[0]) || '', st = ugc.slice(0,2);
-          if(/^(AK|HI|PR|VI|GU|AS|MP)$/.test(st)) return;
+          if(/^(HI|PR|VI|GU|AS|MP)$/.test(st) || (ugc.charAt(2)==='Z' && SEV_MARINE.test(st))) return;
           var ct = geoCenter(f.geometry), zones = pr.affectedZones||[];
           out.push({type:c.type,color:c.color,rank:c.rank,ev:pr.event,st:st,desc:pr.areaDesc||'',lat:ct?ct.lat:null,lng:ct?ct.lng:null,zone:zones[0]||null});
         });
-        sevAll = out; sevBusyF = false; sevButton();
-      }).catch(function(){ sevBusyF = false; });
+        return out;
+      }).catch(function(){ return null });
+  }
+  function sevLoadCA(){
+    return fetch('https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=2000')
+      .then(function(r){ return r.json() }).then(function(j){
+        var out = [];
+        (j.features||[]).forEach(function(f){
+          var p = f.properties||{}, nm = String(p.alert_name_en||p.alert_short_name_en||'');
+          if(p.alert_type && !/warning/i.test(p.alert_type)) return;
+          var c = canClass(nm+' '+(p.alert_short_name_en||'')); if(!c) return;
+          var ct = geoCenter(f.geometry); if(!ct) return;
+          out.push({type:c.type,color:c.color,rank:c.rank,ev:nm.replace(/^\w/,function(m){ return m.toUpperCase() }),st:'CA',desc:String(p.feature_name_en||''),lat:ct.lat,lng:ct.lng,zone:null});
+        });
+        return out;
+      }).catch(function(){ return null });
+  }
+  function sevLoad(){
+    if(sevBusyF) return; sevBusyF = true;
+    Promise.all([sevLoadUS(),sevLoadCA()]).then(function(r){
+      var us = r[0], ca = r[1];
+      if(us===null && ca===null){ sevBusyF = false; return }
+      sevAll = (us||[]).concat(ca||[]); sevBusyF = false; sevButton();
+    });
   }
   var sevBusyF = false;
   function sevButton(){
-    var t = document.getElementById('sevTxt'); if(!t) return;
+    var t = document.getElementById('sevTxt'), bt = document.getElementById('sevBtn'); if(!t || !bt) return;
     var best = null; sevAll.forEach(function(x){ if(!best || x.rank>best.rank) best = x; });
-    if(!best){ t.className = ''; t.style.color = '#fff'; t.textContent = 'CL'; return }
-    t.className = 'flash'; t.style.color = WXC[best.color]; t.textContent = best.type;
+    t.className = ''; t.style.color = '#fff';
+    bt.classList.toggle('alert',!!best);
+    t.textContent = best ? best.type : 'CL';
   }
   function sevRender(box,loading){
     box.innerHTML = '';
-    if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active in the 48 states.</small></div>'; return }
+    var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: USA + Alaska + Canada · '+sevAll.length+' alerts';
+    if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active right now.</small></div>'; return }
     sevRows.forEach(function(r){
       var el = document.createElement('div'); el.className = 'it';
       var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = WXC[r.color];
@@ -819,7 +853,7 @@
   function sevOpen(){
     var pop = document.getElementById('sevPop'), box = document.getElementById('sevList');
     if(pop.classList.contains('open')){ pop.classList.remove('open'); return }
-    closePops(pop); pop.classList.add('open');
+    closePops(pop); pop.classList.add('full','open');
     var my = ++sevSeq; sevRows = []; sevRender(box,true);
     sevLoad();
     setTimeout(function(){
@@ -837,7 +871,7 @@
             cand = list.filter(function(x){ return x.lat!=null });
             cand.forEach(function(x){ x.mi = pos ? L.latLng(x.lat,x.lng).distanceTo(pos)/1609.34 : null; });
             cand.sort(function(a,b){ return (a.mi==null||b.mi==null) ? 0 : a.mi-b.mi });
-            var pick = cand.slice(0,2);
+            var pick = cand.slice(0,3);
             if(!pick.length) pick = list.slice(0,1);
             var seq = Promise.resolve();
             pick.forEach(function(x){
