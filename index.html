@@ -171,13 +171,13 @@
   #turn .d{font-size:30px;font-weight:500;margin-top:2px;white-space:nowrap}
   #turn .t{flex:1;font-size:24px;font-weight:500;line-height:1.2;min-width:0;overflow:hidden}
   #wxPop{left:calc(var(--bh,60px) + 16px) !important;right:calc(var(--bh,60px) + 16px) !important;bottom:calc(var(--sb) + var(--bh,60px)*2 + 24px) !important}
-  #trkPop,#wxPop,#setPop,#infoPop,#tripPop,#myPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(var(--sb) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
-  #trkPop.open,#wxPop.open,#setPop.open,#infoPop.open,#tripPop.open,#myPop.open{display:flex}
+  #sevPop,#trkPop,#wxPop,#setPop,#infoPop,#tripPop,#myPop{left:80px;right:80px;top:calc(env(safe-area-inset-top,0px) + var(--bh,60px)*2 + 24px);bottom:calc(var(--sb) + var(--bh,60px)*2 + 32px);transform:none;min-width:0;padding:8px;flex-direction:column;gap:6px;overflow:hidden}
+  #sevPop.open,#trkPop.open,#wxPop.open,#setPop.open,#infoPop.open,#tripPop.open,#myPop.open{display:flex}
   .seg{display:flex;gap:6px;flex-wrap:wrap}
   .seg button{flex:1 1 auto;padding:9px 8px;font-size:14px;font-weight:700;border:2px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text)}
   .seg button.on{border-color:var(--accent);color:var(--accent)}
-  #trkList,#wxList,#myList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
-  #trkList .it,#wxList .it,#myList .it{padding:9px 4px;border-bottom:1px solid var(--line)}
+  #sevList,#trkList,#wxList,#myList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
+  #sevList .it,#trkList .it,#wxList .it,#myList .it{padding:9px 4px;border-bottom:1px solid var(--line)}
   #stList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}
   #stList .it{padding:10px 4px;border-bottom:1px solid var(--line)}
   #stList .it b{display:block;font-size:20px}
@@ -192,10 +192,10 @@
   #myQ button{flex:1;padding:8px 0;border:0;border-radius:8px;background:var(--line);color:var(--text);font-weight:700;font-size:14px}
   #myQ button.on{background:var(--accent);color:#1a1200}
   .mypin{background:#ff9f1a;border:2px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
-  #trkList .it b,#wxList .it b{display:block;font-size:14px}
-  #trkList .it small,#wxList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
+  #sevList .it b,#trkList .it b,#wxList .it b{display:block;font-size:14px}
+  #sevList .it small,#trkList .it small,#wxList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
   #trkList .mapb{flex:none;border:0;border-radius:8px;background:var(--line);color:var(--text);padding:9px 11px;font-size:13px;font-weight:600}
-  #trkClose,#setClose,#infoClose,#tripClose,#tripReset{width:100%;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
+  #sevClose,#trkClose,#setClose,#infoClose,#tripClose,#tripReset{width:100%;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
   #map.rot{transition:transform .6s linear}
   #attr{position:fixed;left:80px;right:80px;bottom:calc(var(--sb) + var(--bh,60px)*2 + 20px);text-align:center;font-size:10px;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff;z-index:950;pointer-events:none}
   .arw{width:30px;height:30px}
@@ -341,6 +341,11 @@
   <button id="tripClose">Close</button>
 </div>
 
+<div class="pop" id="sevPop">
+  <div class="note">Severe weather now (48 states)</div>
+  <div id="sevList"></div>
+  <button id="sevClose">Close</button>
+</div>
 <div class="pop" id="wxPop">
   <div class="note" id="wxHead">Weather on your route</div>
   <div id="wxList"></div>
@@ -372,7 +377,7 @@
     2:{id:'myBtn',hide:true,skey:'xmy',slot:{id:'mileBtn',key:'xmy',cls:'mile',html:'<span id="mileTxt" style="color:#e5484d">--</span>',label:'Mile marker'},key:'e3',html:'MY',label:'My saved places along the route'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
-    5:{id:'trkBtn',hide:true,skey:'xpoi',key:'e6',html:'POI',label:'Truck stops'}
+    5:{id:'trkBtn',hide:true,skey:'xpoi',slot:{id:'sevBtn',key:'xpoi',html:'<span id="sevTxt" style="color:#ff5a5f">--</span>',label:'Severe weather in the US'},key:'e6',html:'POI',label:'Truck stops'}
   };
   var specsL={0:{id:'gpsBtn',hide:true,skey:'xinf',html:'INF',label:'Information'}};
   specsL[1]={id:'zinBtn',key:'e9',html:'<span class="pl">+</span>',label:'Zoom in / back to my location'};
@@ -565,7 +570,7 @@
 
   var layerPop = document.getElementById('layerPop'), speedPop = document.getElementById('speedPop'), trkPop = document.getElementById('trkPop'), wxPop = document.getElementById('wxPop'), setPop = document.getElementById('setPop'), infoPop = document.getElementById('infoPop'), tripPop = document.getElementById('tripPop');
   function closePops(except){
-    [layerPop,speedPop,trkPop,wxPop,setPop,infoPop,tripPop,document.getElementById('myPop')].forEach(function(p){ if(p!==except) p.classList.remove('open') });
+    [layerPop,speedPop,trkPop,wxPop,setPop,infoPop,tripPop,document.getElementById('myPop'),document.getElementById('sevPop')].forEach(function(p){ if(p && p!==except) p.classList.remove('open') });
   }
 
   // --- map type ---
@@ -737,6 +742,122 @@
     if(!gpsLost && Date.now()-lastFixT>25000) gpsLost = true;
     updateAcc();
   }, 2000);
+  // --- severe weather anywhere in the 48 states (NWS alerts) ---
+  var sevAll = [], sevZone = {}, sevRows = [], sevSeq = 0;
+  var SEV_EVENTS = ['Tornado Warning','Hurricane Warning','Tropical Storm Warning','Storm Surge Warning','Ice Storm Warning','Freezing Rain Advisory','Freezing Fog Advisory','Blizzard Warning','Winter Storm Warning','Heavy Snow Warning','Snow Squall Warning','Severe Thunderstorm Warning','Flash Flood Warning'];
+  var SEV_NAME = {TO:'Tornado',HU:'Hurricane / tropical storm',IC:'Ice / freezing rain',SN:'Heavy snow / blizzard',HA:'Hail',RA:'Thunderstorm / flash flood'};
+  function sevClass(ev,pr){
+    if(/tornado/i.test(ev)) return {type:'TO',color:'red',rank:100};
+    if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU',color:'red',rank:99};
+    if(/ice storm|freezing/i.test(ev)) return {type:'IC',color:'purple',rank:91};
+    if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'SN',color:'red',rank:86};
+    if(/severe thunderstorm/i.test(ev)){
+      var h = pr && pr.maxHailSize ? parseFloat([].concat(pr.maxHailSize)[0]) : 0;
+      return h>=1 ? {type:'HA',color:'red',rank:75} : {type:'RA',color:'red',rank:71};
+    }
+    if(/flash flood/i.test(ev)) return {type:'RA',color:'red',rank:70};
+    return null;
+  }
+  function geoCenter(g){
+    if(!g || !g.coordinates) return null;
+    var ring = g.type==='Polygon' ? g.coordinates[0] : (g.type==='MultiPolygon' ? g.coordinates[0][0] : null);
+    if(!ring || !ring.length) return null;
+    var la = 0, lo = 0; ring.forEach(function(p){ lo += p[0]; la += p[1]; });
+    return {lat:la/ring.length,lng:lo/ring.length};
+  }
+  function sevLoad(){
+    if(sevBusyF) return; sevBusyF = true;
+    fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert&event='+encodeURIComponent(SEV_EVENTS.join(',')))
+      .then(function(r){ return r.json() }).then(function(j){
+        var out = [];
+        (j.features||[]).forEach(function(f){
+          var pr = f.properties||{}, c = sevClass(pr.event||'',pr.parameters); if(!c) return;
+          var ugc = (pr.geocode && pr.geocode.UGC && pr.geocode.UGC[0]) || '', st = ugc.slice(0,2);
+          if(/^(AK|HI|PR|VI|GU|AS|MP)$/.test(st)) return;
+          var ct = geoCenter(f.geometry), zones = pr.affectedZones||[];
+          out.push({type:c.type,color:c.color,rank:c.rank,ev:pr.event,st:st,desc:pr.areaDesc||'',lat:ct?ct.lat:null,lng:ct?ct.lng:null,zone:zones[0]||null});
+        });
+        sevAll = out; sevBusyF = false; sevButton();
+      }).catch(function(){ sevBusyF = false; });
+  }
+  var sevBusyF = false;
+  function sevButton(){
+    var t = document.getElementById('sevTxt'); if(!t) return;
+    var best = null; sevAll.forEach(function(x){ if(!best || x.rank>best.rank) best = x; });
+    if(!best){ t.className = ''; t.style.color = '#fff'; t.textContent = 'CL'; return }
+    t.className = 'flash'; t.style.color = WXC[best.color]; t.textContent = best.type;
+  }
+  function sevRender(box,loading){
+    box.innerHTML = '';
+    if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active in the 48 states.</small></div>'; return }
+    sevRows.forEach(function(r){
+      var el = document.createElement('div'); el.className = 'it';
+      var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = WXC[r.color];
+      var sm = document.createElement('small');
+      sm.textContent = (r.place||r.desc.split(';')[0]+(r.st ? ', '+r.st : ''))+(r.mi!=null ? ' · '+(r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi' : '');
+      el.appendChild(b); el.appendChild(sm); box.appendChild(el);
+    });
+    if(loading){ var l = document.createElement('div'); l.className = 'it'; l.innerHTML = '<small>Loading…</small>'; box.appendChild(l); }
+  }
+  function sevGetCenter(x){
+    if(x.lat!=null) return Promise.resolve(x);
+    if(!x.zone) return Promise.resolve(x);
+    if(sevZone[x.zone]) { var z = sevZone[x.zone]; if(z){ x.lat = z.lat; x.lng = z.lng; } return Promise.resolve(x); }
+    return fetch(x.zone).then(function(r){ return r.json() }).then(function(j){
+      var c = geoCenter(j.geometry); sevZone[x.zone] = c;
+      if(c){ x.lat = c.lat; x.lng = c.lng; } return x;
+    }).catch(function(){ sevZone[x.zone] = null; return x; });
+  }
+  function sevRev(x){
+    return fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat='+x.lat.toFixed(3)+'&lon='+x.lng.toFixed(3))
+      .then(function(r){ return r.json() }).then(function(j){
+        var a = (j && j.address) || {}, nm = a.city||a.town||a.village||a.hamlet||a.municipality||a.county||'';
+        var c = a['ISO3166-2-lvl4'], st = c ? c.split('-')[1] : x.st;
+        if(nm) x.place = nm+', '+st;
+      }).catch(function(){});
+  }
+  function sevOpen(){
+    var pop = document.getElementById('sevPop'), box = document.getElementById('sevList');
+    if(pop.classList.contains('open')){ pop.classList.remove('open'); return }
+    closePops(pop); pop.classList.add('open');
+    var my = ++sevSeq; sevRows = []; sevRender(box,true);
+    sevLoad();
+    setTimeout(function(){
+      if(my!==sevSeq) return;
+      var byType = {}; sevAll.forEach(function(x){ (byType[x.type] = byType[x.type]||[]).push(x) });
+      var types = Object.keys(byType).sort(function(a,b){ return byType[b][0].rank-byType[a][0].rank });
+      // for every kind: the closest few events to me
+      var chain = Promise.resolve();
+      types.forEach(function(tp){
+        chain = chain.then(function(){
+          if(my!==sevSeq) return;
+          var list = byType[tp], cand = list.filter(function(x){ return x.lat!=null });
+          var need = list.filter(function(x){ return x.lat==null && x.zone }).slice(0,6);
+          return Promise.all(need.map(sevGetCenter)).then(function(){
+            cand = list.filter(function(x){ return x.lat!=null });
+            cand.forEach(function(x){ x.mi = pos ? L.latLng(x.lat,x.lng).distanceTo(pos)/1609.34 : null; });
+            cand.sort(function(a,b){ return (a.mi==null||b.mi==null) ? 0 : a.mi-b.mi });
+            var pick = cand.slice(0,2);
+            if(!pick.length) pick = list.slice(0,1);
+            var seq = Promise.resolve();
+            pick.forEach(function(x){
+              seq = seq.then(function(){
+                if(my!==sevSeq) return;
+                var go = x.lat!=null ? sevRev(x) : Promise.resolve();
+                return go.then(function(){ sevRows.push(x); sevRender(box,true); return new Promise(function(r){ setTimeout(r,1100) }); });
+              });
+            });
+            return seq;
+          });
+        });
+      });
+      chain.then(function(){ if(my===sevSeq) sevRender(box,false); });
+    },600);
+  }
+  var sevBtn = document.getElementById('sevBtn');
+  if(sevBtn) sevBtn.onclick = sevOpen;
+  document.getElementById('sevClose').onclick = function(){ document.getElementById('sevPop').classList.remove('open') };
+  sevLoad(); setInterval(sevLoad,600000);
   // mile marker button: shows the mile from the road lookup (roadInfo)
   function updMile(){
     var t = document.getElementById('mileTxt'); if(!t) return;
@@ -754,7 +875,11 @@
     if(!W || !R) return;
     W.style.opacity = '1'; R.style.opacity = '1';
     // route just started: both arrows white, point up and swing clockwise, then counter-clockwise
-    if(Date.now() < arrowIntroUntil){
+    var wi = document.getElementById('wndWi'), ri = document.getElementById('wndRi');
+    var intro = Date.now() < arrowIntroUntil, g = intro ? '↙' : '↑';
+    if(wi && wi.textContent!==g) wi.textContent = g;
+    if(ri && ri.textContent!==g) ri.textContent = g;
+    if(intro){
       W.classList.add('wi'); R.classList.add('wi');
       W.style.transform = 'rotate('+unwrapA('w',0)+'deg)'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; W.style.zIndex = 2; R.style.zIndex = 1; return;
     }
