@@ -383,7 +383,7 @@
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',hide:true,skey:'xpoi',slot:{id:'sevBtn',key:'xpoi',html:'<span id="sevTxt" style="color:#ff5a5f">--</span>',label:'Severe weather in the US'},key:'e6',html:'POI',label:'Truck stops'}
   };
-  var specsL={0:{id:'gpsBtn',hide:true,skey:'xinf',slot:{id:'hcBtn',key:'xinf',html:'<span id="hcTxt">0</span>',label:'HERE requests this month (approx.)'},html:'INF',label:'Information'}};
+  var specsL={0:{id:'gpsBtn',hide:true,skey:'xinf',html:'INF',label:'Information'}};
   specsL[1]={id:'zinBtn',key:'e9',html:'<span class="pl">+</span>',label:'Zoom in / back to my location'};
   specsL[2]={id:'zoutBtn',key:'e10',html:'<span id="scaleTxt">1</span>',label:'Zoom out (shows the scale)'};
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
@@ -551,29 +551,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 (function(){
-  // approximate count of requests sent to HERE this month (kept on the phone)
-  var hcMonth = '', hcN = 0;
-  function hcLoad(){
-    var m = new Date().toISOString().slice(0,7);
-    try{ var o = JSON.parse(localStorage.getItem('hereCnt')||'null'); if(o && o.m===m){ hcMonth = m; hcN = o.n|0; return } }catch(e){}
-    hcMonth = m; hcN = 0;
-  }
-  function hcFmt(n){ return n<1000 ? String(n) : (n<10000 ? (n/1000).toFixed(2) : (n<100000 ? (n/1000).toFixed(1) : String(Math.round(n/1000)))); }
-  function hcPaint(){ var e = document.getElementById('hcTxt'); if(e) e.textContent = hcFmt(hcN); }
-  hcLoad();
-  var _fetch = window.fetch;
-  window.fetch = function(u){
-    try{
-      var url = typeof u==='string' ? u : ((u && u.url) || '');
-      if(/hereapi\.com/.test(url)){
-        if(hcMonth!==new Date().toISOString().slice(0,7)) hcLoad();
-        hcN++; try{ localStorage.setItem('hereCnt',JSON.stringify({m:hcMonth,n:hcN})); }catch(e){}
-        hcPaint();
-      }
-    }catch(e){}
-    return _fetch.apply(this,arguments);
-  };
-  setInterval(hcPaint,3000); setTimeout(hcPaint,500);
   var savedZoom = null;
   try{ var sz = parseFloat(localStorage.getItem('zoom')); if(sz>=3 && sz<=19) savedZoom = sz; }catch(e){}
   // the app opens at the widest scale (1024 mi per 100 px)
@@ -645,7 +622,6 @@
   // --- position ---
   var me = null, acc = null, pos = null, follow = true, programmatic = false;
   var info = document.getElementById('info'), recenter = document.getElementById('cmpBtn'), gpsBtn = document.getElementById('gpsBtn'), gpsMsg = 'Waiting for GPS…', infoTimer = null, msgUntil = 0, altFt = null, lastBar = null, accFt = null, gpsLost = true, lastFixT = 0;
-  (function(){ var b = document.getElementById('hcBtn'); if(b) b.addEventListener('click',function(){ setInfo('HERE requests this month',hcN+' (approx., counted on this phone)'); }); })();
   function setInfo(a,b){
     info.className=''; info.style.fontSize=''; lastBar=null;
     info.innerHTML = a + (b?'<small>'+b+'</small>':'');
