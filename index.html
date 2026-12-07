@@ -196,7 +196,7 @@
   #sevList .it small,#trkList .it small,#wxList .it small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
   #trkList .mapb{flex:none;border:0;border-radius:8px;background:var(--line);color:var(--text);padding:9px 11px;font-size:13px;font-weight:600}
   #wxPop.full{position:fixed !important;left:8px !important;right:8px !important;top:calc(env(safe-area-inset-top,0px) + 8px) !important;bottom:calc(var(--sb) + 8px) !important;transform:none !important;z-index:1300 !important;min-width:0 !important;max-width:none !important;width:auto !important;height:auto !important}
-  #sevBtn.alert{animation:jamBlink .9s steps(1) infinite}
+  #sevBtn.alert{background:#e5484d;border-color:#e5484d}
   .pop.full{position:fixed !important;left:8px !important;right:8px !important;top:calc(env(safe-area-inset-top,0px) + 8px) !important;bottom:calc(var(--sb) + 8px) !important;transform:none !important;z-index:1300 !important;min-width:0 !important;max-width:none !important;width:auto !important;height:auto !important}
   #wxClose,#sevClose,#trkClose,#setClose,#infoClose,#tripClose,#tripReset{width:100%;padding:11px;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text)}
   #map.rot{transition:transform .6s linear}
@@ -751,20 +751,6 @@
   // alerts that matter to a driver on the road (official NWS names) with a severity rank
   var DRIVER = [['Tornado Warning',100],['Hurricane Warning',99],['Extreme Wind Warning',98],['Tropical Storm Warning',97],['Storm Surge Warning',96],['Blizzard Warning',95],['Ice Storm Warning',94],['Winter Storm Warning',90],['Snow Squall Warning',89],['Flash Flood Warning',88],['Severe Thunderstorm Warning',87],['Dust Storm Warning',86],['High Wind Warning',85],['Freezing Rain Advisory',84],['Lake Effect Snow Warning',83],['Tornado Watch',80],['Hurricane Watch',79],['Winter Weather Advisory',70],['Dense Fog Advisory',66],['Freezing Fog Advisory',65],['Wind Advisory',64],['Blowing Dust Advisory',63],['Dense Smoke Advisory',62],['Avalanche Warning',61],['Flood Warning',60],['Extreme Cold Warning',58],['Winter Storm Watch',55],['Flash Flood Watch',52],['Severe Thunderstorm Watch',50]];
   var DRV = {}; DRIVER.forEach(function(d){ DRV[d[0]] = d[1]; });
-  function canCode(nm){
-    nm = nm.toLowerCase();
-    if(/tornado/.test(nm)) return ['TO.W',100];
-    if(/hurricane/.test(nm)) return ['HU.W',99];
-    if(/tropical|storm surge/.test(nm)) return ['TR.W',97];
-    if(/blizzard/.test(nm)) return ['BZ.W',95];
-    if(/freezing rain|freezing drizzle|ice storm/.test(nm)) return ['ZR.W',94];
-    if(/winter storm/.test(nm)) return ['WS.W',90];
-    if(/snow squall/.test(nm)) return ['SQ.W',89];
-    if(/snowfall|heavy snow/.test(nm)) return ['WS.W',90];
-    if(/flash flood/.test(nm)) return ['FF.W',88];
-    if(/severe thunderstorm/.test(nm)) return ['SV.W',87];
-    return null;
-  }
   function geoCenter(g){
     if(!g || !g.coordinates) return null;
     var ring = g.type==='Polygon' ? g.coordinates[0] : (g.type==='MultiPolygon' ? g.coordinates[0][0] : null);
@@ -789,39 +775,36 @@
         return out;
       }).catch(function(){ return null });
   }
-  function sevLoadCA(){
-    return fetch('https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=2000')
-      .then(function(r){ return r.json() }).then(function(j){
-        var out = [];
-        (j.features||[]).forEach(function(f){
-          var p = f.properties||{}, nm = String(p.alert_name_en||p.alert_short_name_en||'');
-          if(p.alert_type && !/warning/i.test(p.alert_type)) return;
-          var c = canCode(nm+' '+(p.alert_short_name_en||'')); if(!c) return;
-          var ct = geoCenter(f.geometry); if(!ct) return;
-          out.push({type:c[0],rank:c[1],ev:nm.replace(/^\w/,function(m){ return m.toUpperCase() }),st:'CA',desc:String(p.feature_name_en||''),lat:ct.lat,lng:ct.lng,zone:null});
-        });
-        return out;
-      }).catch(function(){ return null });
+  var SEV_ST = {AL:[32.8,-86.8],AK:[64,-152],AZ:[34.3,-111.7],AR:[34.9,-92.4],CA:[37.2,-119.5],CO:[39,-105.5],CT:[41.6,-72.7],DE:[39,-75.5],DC:[38.9,-77],FL:[28.6,-82.4],GA:[32.7,-83.4],ID:[44.4,-114.6],IL:[40,-89.2],IN:[39.9,-86.3],IA:[42.1,-93.5],KS:[38.5,-98.4],KY:[37.5,-85.3],LA:[31.1,-92],ME:[45.3,-69.2],MD:[39,-76.8],MA:[42.3,-71.8],MI:[44.3,-85.4],MN:[46.3,-94.3],MS:[32.7,-89.7],MO:[38.4,-92.5],MT:[47,-109.6],NE:[41.5,-99.8],NV:[39.3,-116.6],NH:[43.7,-71.6],NJ:[40.1,-74.7],NM:[34.4,-106.1],NY:[42.9,-75.5],NC:[35.5,-79.4],ND:[47.5,-100.5],OH:[40.3,-82.8],OK:[35.6,-97.5],OR:[43.9,-120.6],PA:[40.9,-77.8],RI:[41.7,-71.5],SC:[33.9,-80.9],SD:[44.4,-100.2],TN:[35.8,-86.3],TX:[31.5,-99.3],UT:[39.3,-111.7],VT:[44.1,-72.7],VA:[37.5,-78.8],WA:[47.4,-120.5],WV:[38.6,-80.6],WI:[44.6,-89.9],WY:[43,-107.6]};
+  // distance in miles from me to every alert; alerts without a polygon use their state's centre until the real zone is fetched
+  function sevDist(){
+    sevAll.forEach(function(x){
+      var ll = x.lat!=null ? [x.lat,x.lng] : (SEV_ST[x.st]||null);
+      x.mi = (pos && ll) ? L.latLng(ll[0],ll[1]).distanceTo(pos)/1609.34 : null;
+    });
+    sevAll.sort(function(a,b){ return (a.mi==null ? 1e9 : a.mi)-(b.mi==null ? 1e9 : b.mi) || b.rank-a.rank });
   }
   function sevLoad(){
     if(sevBusyF) return; sevBusyF = true;
-    Promise.all([sevLoadUS(),sevLoadCA()]).then(function(r){
-      var us = r[0], ca = r[1];
-      if(us===null && ca===null){ sevBusyF = false; return }
-      sevAll = (us||[]).concat(ca||[]); sevBusyF = false; sevButton();
-    });
+    sevLoadUS().then(function(us){
+      if(us===null){ sevBusyF = false; return }
+      sevAll = us; sevDist();
+      // fetch the real centre of the zones of the nearest alerts that have no polygon
+      var need = sevAll.filter(function(x){ return x.lat==null && x.zone }).slice(0,14);
+      return Promise.all(need.map(sevGetCenter)).then(function(){ sevDist(); sevBusyF = false; sevButton(); });
+    }).catch(function(){ sevBusyF = false });
   }
   var sevBusyF = false;
   function sevButton(){
     var t = document.getElementById('sevTxt'), bt = document.getElementById('sevBtn'); if(!t || !bt) return;
-    var best = null; sevAll.forEach(function(x){ if(!best || x.rank>best.rank) best = x; });
+    var best = sevAll.length ? sevAll[0] : null;
     t.className = ''; t.style.color = '#fff';
     bt.classList.toggle('alert',!!best);
     t.textContent = best ? best.type : 'CL'; t.style.fontSize = best && best.type.length>3 ? '17px' : '';
   }
   function sevRender(box,loading){
     box.innerHTML = '';
-    var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: USA + Alaska + Canada · '+sevAll.length+' alerts';
+    var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: 48 states + Alaska · '+sevAll.length+' alerts · nearest first';
     if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active right now.</small></div>'; return }
     sevRows.forEach(function(r){
       var el = document.createElement('div'); el.className = 'it';
@@ -857,35 +840,17 @@
     sevLoad();
     setTimeout(function(){
       if(my!==sevSeq) return;
-      var byType = {}; sevAll.forEach(function(x){ (byType[x.type] = byType[x.type]||[]).push(x) });
-      var types = Object.keys(byType).sort(function(a,b){ return byType[b][0].rank-byType[a][0].rank });
-      // for every kind: the closest few events to me
-      var chain = Promise.resolve();
-      types.forEach(function(tp){
-        chain = chain.then(function(){
-          if(my!==sevSeq) return;
-          var list = byType[tp], cand = list.filter(function(x){ return x.lat!=null });
-          var need = list.filter(function(x){ return x.lat==null && x.zone }).slice(0,6);
-          return Promise.all(need.map(sevGetCenter)).then(function(){
-            cand = list.filter(function(x){ return x.lat!=null });
-            cand.forEach(function(x){ x.mi = pos ? L.latLng(x.lat,x.lng).distanceTo(pos)/1609.34 : null; });
-            cand.sort(function(a,b){ return (a.mi==null||b.mi==null) ? 0 : a.mi-b.mi });
-            var pick = cand.slice(0,3);
-            if(!pick.length) pick = list.slice(0,1);
-            var seq = Promise.resolve();
-            pick.forEach(function(x){
-              seq = seq.then(function(){
-                if(my!==sevSeq) return;
-                var go = x.lat!=null ? sevRev(x) : Promise.resolve();
-                return go.then(function(){ sevRows.push(x); sevRender(box,true); return new Promise(function(r){ setTimeout(r,1100) }); });
-              });
-            });
-            return seq;
-          });
+      sevDist();
+      var pick = sevAll.slice(0,15); sevRows = pick; sevRender(box,false); sevButton();
+      // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
+      var seq = Promise.resolve();
+      pick.forEach(function(x){
+        seq = seq.then(function(){
+          if(my!==sevSeq || x.lat==null) return;
+          return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
         });
       });
-      chain.then(function(){ if(my===sevSeq) sevRender(box,false); });
-    },600);
+    },900);
   }
   var sevBtn = document.getElementById('sevBtn');
   if(sevBtn) sevBtn.onclick = sevOpen;
@@ -917,12 +882,12 @@
       W.style.transform = 'rotate('+unwrapA('w',0)+'deg)'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; W.style.zIndex = 2; R.style.zIndex = 1; return;
     }
     W.classList.remove('wi'); R.classList.remove('wi');
-    if(!windInfo){ W.style.opacity = '.25'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; R.style.color = '#ff5a5f'; W.style.zIndex = 2; R.style.zIndex = 1; return }
+    if(!windInfo){ W.style.opacity = '.25'; R.style.opacity = '0'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; R.style.color = '#ff5a5f'; W.style.zIndex = 2; R.style.zIndex = 1; return }
     var abs = Math.round(((windInfo.dir+180)%360)/45)*45, h = curHeading();
     W.style.transform = 'rotate('+unwrapA('w',abs)+'deg)';
     if(h==null){
       // standing: white on top, the red one underneath points straight up
-      R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; R.style.color = '#ff5a5f'; W.style.zIndex = 2; R.style.zIndex = 1;
+      R.style.opacity = '0'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; R.style.color = '#ff5a5f'; W.style.zIndex = 2; R.style.zIndex = 1;
     } else {
       // driving: the second arrow is on top: red = headwind side, blue = tailwind side (same rule as in the bottom window)
       var rel = (((abs-h)%360)+360)%360, k = Math.round(rel/45)%8;
@@ -2104,23 +2069,23 @@
     return L.latLng(routePts[lo].lat+(routePts[hi].lat-routePts[lo].lat)*f, routePts[lo].lng+(routePts[hi].lng-routePts[lo].lng)*f);
   }
   function classifyFc(t,p,c){
-    if(c===66||c===67||c===56||c===57) return {type:'IC',text:'Freezing rain / drizzle',color:'purple',flash:true,rank:90};
-    if(c===75||c===86||((c===71||c===73||c===77||c===85)&&p>=2)) return {type:'SN',text:'Heavy snow',color:'red',flash:true,rank:85};
-    if(t!=null && t<=1 && (p>0 || c===48 || (c>=51&&c<=65) || (c>=80&&c<=82))) return {type:'BI',text:'Black ice risk (cold and wet)',color:'purple',flash:true,rank:80};
-    if(c===96||c===99) return {type:'HA',text:'Hail',color:'red',flash:true,rank:75};
-    if(c>=95) return {type:'RA',text:'Thunderstorm',color:'red',flash:true,rank:70};
-    if(c===71||c===73||c===77||c===85) return {type:'SN',text:'Snow',color:'red',flash:false,rank:40};
-    if(p>=7.6) return {type:'RA',text:'Heavy rain',color:'red',flash:true,rank:60};
+    if(c===66||c===67||c===56||c===57) return {type:'ZR.Y',text:'Freezing rain / drizzle',color:'purple',flash:true,rank:90};
+    if(c===75||c===86||((c===71||c===73||c===77||c===85)&&p>=2)) return {type:'WS.W',text:'Heavy snow',color:'red',flash:true,rank:85};
+    if(t!=null && t<=1 && (p>0 || c===48 || (c>=51&&c<=65) || (c>=80&&c<=82))) return {type:'WW.Y',text:'Black ice risk (cold and wet)',color:'purple',flash:true,rank:80};
+    if(c===96||c===99) return {type:'SV.W',text:'Hail',color:'red',flash:true,rank:75};
+    if(c>=95) return {type:'SV.A',text:'Thunderstorm',color:'red',flash:true,rank:70};
+    if(c===71||c===73||c===77||c===85) return {type:'SN.Y',text:'Snow',color:'red',flash:false,rank:40};
+    if(p>=7.6) return {type:'FA.Y',text:'Heavy rain',color:'red',flash:true,rank:60};
     if(p>=2.5) return {type:'RA',text:'Moderate rain',color:'yellow',flash:false,rank:50};
     if(p>=0.1) return {type:'RA',text:'Light rain',color:'green',flash:false,rank:30};
     return null;
   }
   function classifyAlert(ev){
-    if(/tornado/i.test(ev)) return {type:'TO',color:'red',flash:true,rank:100};
-    if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU',color:'red',flash:true,rank:99};
-    if(/ice storm|freezing rain|freezing drizzle|freezing fog/i.test(ev)) return {type:'IC',color:'purple',flash:true,rank:91};
-    if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'SN',color:'red',flash:true,rank:86};
-    if(/severe thunderstorm/i.test(ev)) return {type:'RA',color:'red',flash:true,rank:71};
+    if(/tornado/i.test(ev)) return {type:'TO.W',color:'red',flash:true,rank:100};
+    if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU.W',color:'red',flash:true,rank:99};
+    if(/ice storm|freezing rain|freezing drizzle|freezing fog/i.test(ev)) return {type:'IS.W',color:'purple',flash:true,rank:91};
+    if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'WS.W',color:'red',flash:true,rank:86};
+    if(/severe thunderstorm/i.test(ev)) return {type:'SV.W',color:'red',flash:true,rank:71};
     return null;
   }
   function routeHeadingAt(al){
@@ -2209,21 +2174,23 @@
   }
   function openWx(){
     closePops(wxPop);
-    var a = pos ? snap(pos.lat,pos.lng).along : 0;
+    var a = (pos && routeMeta) ? snap(pos.lat,pos.lng).along : 0;
     var list = wxItems.filter(function(it){return it.al>=a-1500}).sort(function(x,y){return x.al-y.al});
     var box = document.getElementById('wxList'); box.innerHTML = '';
     var LEG = [
       ['CL','#fff',0,'Clear'],
-      ['RA','#3ddc84',0,'Light rain'],
-      ['RA','#ffd23f',0,'Moderate rain'],
-      ['RA','#ff5a5f',1,'Heavy rain'],
-      ['SN','#ff5a5f',0,'Snow'],
-      ['SN','#ff5a5f',1,'Heavy snow'],
-      ['IC','#c084fc',1,'Freezing rain'],
-      ['BI','#c084fc',1,'Black ice'],
-      ['HA','#ff5a5f',1,'Hail'],
-      ['TO','#ff5a5f',1,'Tornado'],
-      ['HU','#ff5a5f',1,'Hurricane'],
+      ['RA','#3ddc84',0,'Light rain (no VTEC code)'],
+      ['RA','#ffd23f',0,'Moderate rain (no VTEC code)'],
+      ['FA.Y','#ff5a5f',1,'Heavy rain · Flood Advisory'],
+      ['SN.Y','#ff5a5f',0,'Snow · Snow Advisory'],
+      ['WS.W','#ff5a5f',1,'Heavy snow · Winter Storm Warning'],
+      ['ZR.Y','#c084fc',1,'Freezing rain · Freezing Rain Advisory'],
+      ['WW.Y','#c084fc',1,'Black ice · Winter Weather Advisory'],
+      ['SV.W','#ff5a5f',1,'Hail · Severe Thunderstorm Warning'],
+      ['SV.A','#ff5a5f',1,'Thunderstorm · Severe Thunderstorm Watch'],
+      ['TO.W','#ff5a5f',1,'Tornado Warning'],
+      ['HU.W','#ff5a5f',1,'Hurricane Warning'],
+      ['IS.W','#c084fc',1,'Ice Storm Warning'],
       ['29.92','#fff',0,'Normal pressure'],
       ['<29.80','#4da3ff',0,'Low pressure'],
       ['>30.20','#ff5a5f',0,'High pressure']
@@ -2293,7 +2260,7 @@
     el.appendChild(more); el.appendChild(all);
   }
   document.getElementById('wxClose').onclick = function(){ wxPop.classList.remove('open') };
-  info.addEventListener('click',function(){ if(wxPop.classList.contains('open')){ wxPop.classList.remove('open'); return; } if(routeMeta && info.className==='route') openWx(); });
+  info.addEventListener('click',function(){ if(wxPop.classList.contains('open')){ wxPop.classList.remove('open'); return; } openWx(); });
   setInterval(function(){ if(routeMeta){ loadRouteWx(); loadDestTemp(); } }, 600000);
 
   // --- information window (IN button) ---
