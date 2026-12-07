@@ -922,9 +922,9 @@
     };
     var wb = document.createElement('button'), wxb = document.getElementById('wxBtn');
     function wbPaint(){ var on = wxb && wxb.classList.contains('on'); wb.style.background = on ? '#e5484d' : 'var(--line)'; wb.style.color = on ? '#fff' : 'var(--text)'; }
-    wb.textContent = 'WX'; wb.style.cssText = 'flex:none;width:64px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;'; wbPaint();
+    wb.textContent = 'WX'; wb.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;'; wbPaint();
     wb.onclick = function(){ if(wxb) wxb.classList.toggle('on'); wbPaint(); };
-    var rt2 = document.createElement('div'); rt2.style.cssText = 'display:flex;gap:8px;flex:none'; rt2.appendChild(wb); rt2.appendChild(rb);
+    var rt2 = document.createElement('div'); rt2.style.cssText = 'display:flex;flex-direction:column;gap:8px;flex:none'; rt2.appendChild(wb); rt2.appendChild(rb);
     bar.appendChild(ag); bar.appendChild(rt2); box.appendChild(bar);
     if(routeMeta){
       head('On your route');
@@ -1230,7 +1230,22 @@
     }).catch(function(){ cityBusy = false; });
   }
   setInterval(loadCities,5000);
+  // the city I am standing in right now (OSM place nodes are only city centres, so ask the geocoder)
+  var inCity = null, inCityPos = null, inCityT = 0, inCityBusy = false;
+  function loadInCity(){
+    if(!pos || inCityBusy) return;
+    if(inCityPos && inCityPos.distanceTo(pos)<1500 && Date.now()-inCityT<600000) return;
+    if(Date.now()-inCityT<15000) return;
+    inCityBusy = true; inCityT = Date.now(); var here = pos;
+    fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat='+here.lat.toFixed(4)+'&lon='+here.lng.toFixed(4))
+      .then(function(r){ return r.json() }).then(function(j){
+        var a = (j && j.address) || {}, nm = a.city||a.town||a.village||'', c = a['ISO3166-2-lvl4'];
+        inCity = nm ? {name:nm,st:c ? c.split('-')[1] : ''} : null; inCityPos = here; inCityBusy = false; refreshBar();
+      }).catch(function(){ inCityBusy = false; });
+  }
+  setInterval(loadInCity,5000);
   function cityTxt(){
+    if(inCity && inCityPos && pos && inCityPos.distanceTo(pos)<2500) return '<span class="ell"><span style="color:#ff5a5f">-</span> 0.0 '+inCity.name+(inCity.st ? ' '+inCity.st : '')+'</span>';
     if(!pos || !cities.length) return '<span class="ell" style="color:#ff5a5f">--</span>';
     var best = null, bd = 1e12;
     cities.forEach(function(c){ var d = pos.distanceTo(L.latLng(c.lat,c.lng)); if(d<bd){ bd = d; best = c; } });
