@@ -636,11 +636,11 @@
   }
   var windInfo = null, windBusy = false, windT = 0, windPos = null;
   function fmtWind(w,heading){ return fmtWind0(w,heading); }
-  function fmtWind0(w,heading){
+  function fmtWind0(w,heading,noflash){
     var AR = ['↑','↗','→','↘','↓','↙','←','↖'];
     function p2(n){ n=Math.round(n); return (n<10?'0':'')+n; }
     var gs = w.gust!=null ? p2(w.gust) : '--', strong = ((w.gust!=null ? w.gust : w.spd) >= 30);
-    if(strong) gs = '<span class="flash" style="color:#ff5a5f">'+gs+'</span>';
+    if(strong) gs = '<span'+(noflash ? '' : ' class="flash"')+' style="color:#ff5a5f">'+gs+'</span>';
     var t = p2(w.spd)+'G'+gs;
     var intro = Date.now() < arrowIntroUntil;
     function ar(g){ return intro ? '<span class="wa wi" style="animation-delay:-'+((Date.now()-arrowIntroStart)/1000).toFixed(2)+'s">↙</span>' : '<span class="wa">'+g+'</span>'; }
@@ -717,13 +717,13 @@
     return r ? '<span class="'+(r.flash?'flash':'')+'" style="color:'+WXC[r.color]+'">'+r.type+'</span>' : '<span>CL</span>';
   }
   // one weather line: temp DP humidity pressure wind code [miles state]
-  function wxLine(P,heading,codeHtml,loc){
+  function wxLine(P,heading,codeHtml,loc,noflash){
     if(!P || P.tF==null) return RDASH;
     var ih = P.hpa!=null ? P.hpa*0.02953 : null, pc = ih==null ? '' : (ih<29.80 ? '#4da3ff' : (ih>30.20 ? '#ff5a5f' : ''));
     var w = {dir:P.dir,spd:P.spd,gust:P.gust};
     return '<span class="wc ct">'+tShort(P.tF)+'</span><span class="wc cd">'+(P.dpF!=null ? 'DP'+Math.round(P.dpF)+'°' : 'DP--')+'</span><span class="wc ch">'+(P.rh!=null ? Math.round(P.rh)+'%' : '--')+'</span>'
       +'<span class="wc cp"'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+'</span> '
-      +(P.spd!=null ? '<span class="wc cw">'+fmtWind(w,heading)+'</span>' : '<span class="wc cw">--</span>')+'<span class="wc ck">'+codeHtml+'</span>'+(loc ? '<span>'+loc+'</span>' : '');
+      +(P.spd!=null ? '<span class="wc cw">'+fmtWind0(w,heading,noflash)+'</span>' : '<span class="wc cw">--</span>')+'<span class="wc ck">'+codeHtml+'</span>'+(loc ? '<span>'+loc+'</span>' : '');
   }
   function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),codeWith(windInfo,hereAl),'') : RDASH; }
   // nearest driver-relevant weather event ahead on the route (code only)
@@ -751,16 +751,17 @@
   function wxRouteLine(){
     if(!routeMeta) return RDASH;
     var wb = routeWindBest(); if(!wb) return RDASH;
-    var best = wxNearest(), P = wb.w, code = '<span>CL</span>';
+    var best = wxNearest(), P = wb.w, hd = wb.h, code = '<span>CL</span>';
     if(best){
+      // weather exactly where the first event is
       var near = null, nd = 1e18;
       wxWinds.forEach(function(w){ var d = Math.abs(w.al-best.al); if(d<nd){ nd = d; near = w; } });
-      if(near) P = near;
+      if(near){ P = near; hd = near.hd; }
       code = '<span class="flash" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
     }
-    if(wxGustAhead().length) code += ' <span class="flash" style="color:#ff5a5f">G</span>';
-    var o = {tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:wb.w.dir,spd:wb.w.spd,gust:wb.w.gust};
-    return wxLine(o,wb.h,code,'');
+    var gs = wxGustAhead();
+    if(gs.length) code += ' <span class="flash" style="color:#ff5a5f">G'+Math.round(gs[0].g)+'</span>';
+    return wxLine({tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:P.dir,spd:P.spd,gust:P.gust},hd,code,'',true);
   }
   function loadWind(){
     if(!pos || windBusy) return;
@@ -879,7 +880,7 @@
       while(el.firstChild) tx.appendChild(el.firstChild);
       el.style.cssText = 'display:flex;align-items:center;gap:10px'; el.appendChild(tx);
       var rb = document.createElement('button'); rb.textContent = 'Route';
-      rb.style.cssText = 'flex:none;padding:9px 14px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#ff9f1a;color:#000';
+      rb.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#ff9f1a;color:#000';
       rb.onclick = function(ev){
         ev.stopPropagation();
         var nm = r.place || ((r.desc ? r.desc.split(';')[0]+', ' : '')+(r.st||'')) || (r.lat.toFixed(4)+', '+r.lng.toFixed(4));
@@ -902,8 +903,8 @@
     var tt = routeMeta ? wxUpdatedAt : sevUpdatedAt, busy = routeMeta ? wxState==='loading' : sevBusyF;
     var bar = document.createElement('div'); bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px 10px;border-bottom:2px solid var(--line);margin-bottom:4px';
     var ag = document.createElement('small'); ag.id = 'sevAge'; ag.style.cssText = 'color:var(--mute);font-size:13px'; ag.textContent = sevAgeTxt(busy);
-    var rb = document.createElement('button'); rb.textContent = busy ? 'Updating…' : 'Refresh'; rb.disabled = busy;
-    rb.style.cssText = 'flex:none;padding:9px 16px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:var(--line);color:var(--text)';
+    var rb = document.createElement('button'); rb.textContent = busy ? 'Updating…' : 'Update'; rb.disabled = busy;
+    rb.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;background:var(--line);color:var(--text)';
     rb.onclick = function(){
       hereAlT = 0; homeAlT = 0; pollAlerts(); sevLoad();
       if(routeMeta) loadRouteWx();
@@ -913,19 +914,19 @@
     bar.appendChild(ag); bar.appendChild(rb); box.appendChild(bar);
     if(routeMeta){
       if(sevGust.length){
-        head('Wind on your route · gust 30+');
+        head('Wind on your route');
         sevGust.forEach(function(r){
           var el = document.createElement('div'); el.className = 'it';
-          var b = document.createElement('b'); b.innerHTML = fmtWind0(r.w,r.w.hd); b.style.fontSize = '17px';
+          var b = document.createElement('b'); b.innerHTML = fmtWind0(r.w,r.w.hd,true); b.style.fontSize = '17px';
           var sm = document.createElement('small');
           sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+' · '+Math.round(r.len)+' mi'+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
-          el.appendChild(b); el.appendChild(sm); wrap(el,r); box.appendChild(el);
+          el.appendChild(b); el.appendChild(sm); box.appendChild(el);
         });
       }
-      head('On your route · nearest first');
+      head('On your route');
       if(sevRoute.length) sevRoute.forEach(function(r){ row(r,r.col||'#ff5a5f') });
       else { var n = document.createElement('div'); n.className = 'it'; n.innerHTML = '<small>'+(wxState==='ok' ? 'No driver alerts ahead on the route.' : 'Route weather is loading…')+'</small>'; box.appendChild(n); }
-      head('Nationwide · nearest first');
+      head('Nationwide');
     }
     if(!sevAll.length && !loading){ var n2 = document.createElement('div'); n2.className = 'it'; n2.innerHTML = '<small>No severe weather alerts active right now.</small>'; box.appendChild(n2); return }
     sevRows.forEach(function(r){ row(r,SIGC[(r.type.split('.')[1]||'W')]||'#ff5a5f') });
