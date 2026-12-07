@@ -107,6 +107,13 @@
   .fab.lim.over #limTxt{color:inherit !important}
   .search .rows{display:flex;flex-direction:column;gap:12px}
   .search .rows .row{gap:12px}
+  .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .pcell{height:46px;display:flex}
+  .pgrid button{flex:1;height:100%;padding:0;font-size:16px;font-weight:600;border:0;border-radius:8px;background:var(--line);color:var(--text);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .pgrid button.emp{opacity:.55;outline:1px dashed var(--mute);outline-offset:-3px}
+  .pgrid button.pdrag{opacity:.92;box-shadow:0 6px 18px rgba(0,0,0,.5);transform:scale(1.06);z-index:2600}
+  #hbtns{display:none}
+  .pop.big{position:fixed !important;left:8px !important;right:8px !important;top:calc(env(safe-area-inset-top,0px) + 8px) !important;bottom:calc(var(--sb) + 8px) !important;transform:none !important;z-index:1300 !important;min-width:0 !important;max-width:none !important;width:auto !important;height:auto !important}
   .search .rows .row button{padding:12px 0}
   .search .rows .row button.sp{font-size:22px;padding:8px 0}
   .search .rows .row button.emp{opacity:.55}
@@ -207,8 +214,16 @@
     <div class="frow"><label>Arrive:</label><div class="fld"><input id="arrT" type="datetime-local"><button class="clr" data-for="arrT">✕</button></div></div>
     <div class="note" id="pstat"></div>
     <div class="rows" id="rowsB" style="margin-top:auto">
-    <div class="row">
-      <button id="pSaved" class="alt">Saved</button><button id="pHist" class="alt">History</button><button id="pTrip" class="alt">Trip</button>
+    <div class="pgrid" id="pgrid">
+      <div class="pcell"><button id="pMap" class="alt">Map</button></div>
+      <div class="pcell"><button id="pInfo" class="alt">Info</button></div>
+      <div class="pcell"><button id="pSet" class="alt">Set</button></div>
+      <div class="pcell"><button id="pMy" class="alt">My</button></div>
+      <div class="pcell"><button id="pE1" class="alt emp"></button></div>
+      <div class="pcell"><button id="pE2" class="alt emp"></button></div>
+      <div class="pcell"><button id="pSaved" class="alt">Saved</button></div>
+      <div class="pcell"><button id="pHist" class="alt">History</button></div>
+      <div class="pcell"><button id="pTrip" class="alt">Trip</button></div>
     </div>
     <div class="row">
       <button id="go">Route</button>
@@ -333,26 +348,28 @@
   var n=Math.max(7,NN-4);
 
   var specsR={
-    0:{id:'layerBtn',html:'MAP',label:'Map type'},
+    0:{id:'layerBtn',hide:true,skey:'xmap',html:'MAP',label:'Map type'},
     1:{id:'wxBtn',html:'WX',label:'WX'},
-    2:{id:'myBtn',key:'e3',html:'MY',label:'My saved places along the route'},
+    2:{id:'myBtn',hide:true,skey:'xmy',key:'e3',html:'MY',label:'My saved places along the route'},
     3:{id:'wsBtn',key:'e4',html:'<span id="wsTxt">W<span style="color:#ff5a5f">--</span></span>',label:'Next weigh station'},
     4:{id:'raBtn',key:'e5',html:'<span id="raTxt">R<span style="color:#ff5a5f">--</span></span>',label:'Next rest area'},
     5:{id:'trkBtn',key:'e6',html:'POI',label:'Truck stops'}
   };
-  var specsL={0:{id:'gpsBtn',html:'INF',label:'Information'}};
+  var specsL={0:{id:'gpsBtn',hide:true,skey:'xinf',html:'INF',label:'Information'}};
   specsL[1]={id:'zinBtn',key:'e9',html:'<span class="pl">+</span>',label:'Zoom in / back to my location'};
   specsL[2]={id:'zoutBtn',key:'e10',html:'<span id="scaleTxt">1</span>',label:'Zoom out (shows the scale)'};
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
   specsL[4]={empty:true,text:'',key:'e12'};
-  specsL[n-1]={id:'setBtn',key:'menu',html:'SET',label:'Settings'};
+  specsL[n-1]={id:'setBtn',hide:true,skey:'xset',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
+  var hbox=document.createElement('div'); hbox.id='hbtns'; hbox.style.display='none'; document.body.appendChild(hbox);
   var btns={}, def={R:[],L:[]}, num=1;
   ['R','L'].forEach(function(k){
     for(var i=0;i<n;i++){
       var spec=(k==='R'?specsR:specsL)[i];
+      if(spec && spec.hide){ var h=document.createElement('button'); h.id=spec.id; h.innerHTML=spec.html; h.setAttribute('aria-label',spec.label); if(spec.id==='gpsBtn') h.className='bad'; hbox.appendChild(h); spec={empty:true,text:'',key:spec.skey}; }
       var b=document.createElement('button');
       var tag=document.createElement('i'); tag.textContent=num;
       b.className='fab';
@@ -372,12 +389,12 @@
   var plan={R:def.R.slice(),L:def.L.slice()};
   // default order = the arrangement from the user's screenshot (used when nothing is saved on this phone/browser)
   var pref={
-    L:['e6','layerBtn','gpsBtn','menu','e3','e12','e13'],
+    L:['e6','xmap','xinf','xset','xmy','e12','e13'],
     R:['wxBtn','e14','e4','e5','e11','e9','e10']
   };
   if(pref.R.length===n && pref.L.length===n && pref.R.concat(pref.L).every(function(k){return btns[k]})) plan=pref;
   try{
-    var sv=JSON.parse(localStorage.getItem('layout3')||'null');
+    var sv=JSON.parse(localStorage.getItem('layout4')||'null');
     if(sv){
       var used={}, p2={R:[],L:[]};
       [['R','colR'],['L','colL']].forEach(function(pr){
@@ -431,7 +448,7 @@
 
   function save(){
     try{
-      localStorage.setItem('layout3',JSON.stringify({
+      localStorage.setItem('layout4',JSON.stringify({
         colR:order.slice(0,n).map(function(b){return b.dataset.key}),
         colL:order.slice(n).map(function(b){return b.dataset.key})
       }));
@@ -958,7 +975,7 @@
 
   // --- keep data: ask Safari not to wipe it, and a copy/paste backup of everything saved on this phone ---
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-  var BK = ['layout3','layer','hereKey','avgSpeed','places','history','homeAddr','homeLoc','homeFace','trip','notes','zoom'];
+  var BK = ['panelOrder','layout4','layer','hereKey','avgSpeed','places','history','homeAddr','homeLoc','homeFace','trip','notes','zoom'];
   document.getElementById('bkCopy').onclick = function(){
     var o = {}; BK.forEach(function(k){ var v = localStorage.getItem(k); if(v!=null) o[k] = v; });
     var t = 'TRUCKGPS-BACKUP '+JSON.stringify(o);
@@ -1218,7 +1235,7 @@
       row.appendChild(k); row.appendChild(v); box.appendChild(row);
     });
   }
-  document.getElementById('pTrip').onclick = function(){ closePanel(); closePops(tripPop); renderTrip(); tripPop.classList.add('open'); };
+  document.getElementById('pTrip').onclick = function(){ closePanel(); closePops(tripPop); renderTrip(); tripPop.classList.add('big','open'); };
   document.getElementById('tripClose').onclick = function(){ tripPop.classList.remove('open') };
   document.getElementById('tripReset').onclick = function(){
     if(!confirm('Reset trip counters?')) return;
@@ -2308,6 +2325,79 @@
   document.getElementById('pHist').onclick = function(){ openList('histPanel') };
   document.getElementById('savedClose').onclick = function(){ openPanel() };
   document.getElementById('histClose').onclick = function(){ openPanel() };
+  // buttons moved from the main screen into this window: open their window here, then come back
+  function fromPanel(id){
+    closePanel(); closePops();
+    var el = document.getElementById(id); if(el) el.click();
+    var p = document.querySelector('.pop.open');
+    if(p) p.classList.add('big'); else openPanel();
+  }
+  [].forEach.call(document.querySelectorAll('.pop'),function(pop){
+    new MutationObserver(function(){
+      if(pop.classList.contains('big') && !pop.classList.contains('open')){ pop.classList.remove('big'); openPanel(); }
+    }).observe(pop,{attributes:true,attributeFilter:['class']});
+  });
+  document.getElementById('pMap').onclick = function(){ fromPanel('layerBtn') };
+  document.getElementById('pInfo').onclick = function(){ fromPanel('gpsBtn') };
+  document.getElementById('pSet').onclick = function(){ fromPanel('setBtn') };
+  document.getElementById('pMy').onclick = function(){ fromPanel('myBtn') };
+  // press and hold a button in the grid, then drag it to another place
+  (function(){
+    var pg = document.getElementById('pgrid'), cells = [].slice.call(pg.children), order = cells.map(function(c){ return c.firstElementChild });
+    try{
+      var sv = JSON.parse(localStorage.getItem('panelOrder')||'null');
+      if(sv && sv.length===order.length){
+        var byId = {}; order.forEach(function(b){ byId[b.id] = b });
+        var o2 = sv.map(function(id){ return byId[id] }).filter(Boolean);
+        if(o2.length===order.length) order = o2;
+      }
+    }catch(e){}
+    function render(){ cells.forEach(function(c,i){ if(order[i].parentNode!==c) c.appendChild(order[i]) }); }
+    render();
+    var press = null, ps = null, drag = null, swallow = false;
+    function start(b,x,y,pid){
+      var r = b.getBoundingClientRect();
+      drag = {b:b,ox:x-r.left,oy:y-r.top,w:r.width,h:r.height};
+      swallow = true;
+      try{ b.setPointerCapture(pid) }catch(e){}
+      b.classList.add('pdrag');
+      b.style.position = 'fixed'; b.style.width = r.width+'px'; b.style.height = r.height+'px';
+      b.style.left = r.left+'px'; b.style.top = r.top+'px'; b.style.flex = 'none';
+    }
+    function end(){
+      if(press){ clearTimeout(press); press = null }
+      if(!drag) return;
+      var b = drag.b; drag = null;
+      b.classList.remove('pdrag');
+      b.style.position = b.style.width = b.style.height = b.style.left = b.style.top = b.style.flex = '';
+      render();
+      try{ localStorage.setItem('panelOrder',JSON.stringify(order.map(function(x){ return x.id }))) }catch(e){}
+      setTimeout(function(){ swallow = false },60);
+    }
+    order.slice().forEach(function(b){
+      b.addEventListener('pointerdown',function(e){
+        ps = {x:e.clientX,y:e.clientY,id:e.pointerId};
+        press = setTimeout(function(){ press = null; start(b,ps.x,ps.y,ps.id) },450);
+      });
+      b.addEventListener('pointermove',function(e){
+        if(press && Math.hypot(e.clientX-ps.x,e.clientY-ps.y)>10){ clearTimeout(press); press = null }
+        if(!drag || drag.b!==b) return;
+        b.style.left = (e.clientX-drag.ox)+'px'; b.style.top = (e.clientY-drag.oy)+'px';
+        var cx = e.clientX, cy = e.clientY, best = 0, bd = 1e12;
+        cells.forEach(function(c,i){
+          var r = c.getBoundingClientRect(), dx = cx-(r.left+r.width/2), dy = cy-(r.top+r.height/2), d = dx*dx+dy*dy;
+          if(d<bd){ bd = d; best = i }
+        });
+        var cur = order.indexOf(b);
+        if(best!==cur){ order.splice(cur,1); order.splice(best,0,b); render(); }
+        e.preventDefault();
+      },{passive:false});
+      b.addEventListener('pointerup',end);
+      b.addEventListener('pointercancel',end);
+      b.addEventListener('lostpointercapture',end);
+    });
+    pg.addEventListener('click',function(e){ if(swallow){ e.stopPropagation(); e.preventDefault() } },true);
+  })();
   function renderLists(){ fillList('savedList',places,true); fillList('histList',histArr,false); }
   renderLists();
   document.getElementById('panelClose').onclick = function(){ closePanel(); };
