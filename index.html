@@ -102,7 +102,7 @@
   #zinBtn.show{background:#e5484d;border-color:#e5484d;color:#fff}
   .fab.lim{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111;font-size:19px;font-weight:700}
   #limTxt{font-size:19px}
-  .fab.mile.on{background:#006b3f;border-color:#fff;color:#fff;box-shadow:inset 0 0 0 3px #006b3f;font-size:19px;font-weight:700}
+  .fab.mile{background:#006b3f;border-color:#fff;color:#fff;box-shadow:inset 0 0 0 3px #006b3f;font-size:19px;font-weight:700}
   #mileTxt{font-size:19px;font-weight:700}
   .fab.lim.over{animation:limBlink .8s steps(1) infinite}
   @keyframes limBlink{0%{background:#fff;border-color:#fff;color:#111;box-shadow:inset 0 0 0 3px #111}50%{background:#e5484d;border-color:#e5484d;color:#fff;box-shadow:inset 0 0 0 3px #fff}}
@@ -150,6 +150,9 @@
   #info.route .ln span.eta{color:inherit}
   #info.route .ln span.rt{margin-left:auto}
   #info.route .wc{display:inline-block;flex:none}
+  #info.route .wa{width:.9em;text-align:center}
+  #info.route .mmk{background:#006b3f;color:#fff;padding:0 .3em;border-radius:.25em;box-shadow:inset 0 0 0 1.5px #fff}
+  #info.route .ell{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
   #info.route .ct{min-width:0}
   #info.route .cd{min-width:0}
   #info.route .ch{min-width:0}
@@ -631,7 +634,7 @@
     var intro = Date.now() < arrowIntroUntil;
     function ar(g){ return intro ? '<span class="wa wi" style="animation-delay:-'+((Date.now()-arrowIntroStart)/1000).toFixed(2)+'s">↙</span>' : '<span class="wa">'+g+'</span>'; }
     t += ar(AR[Math.round(((w.dir+180)%360)/45)%8]);
-    if(heading==null) return t+(intro ? ar('') : '<span style="color:#ff5a5f">-</span>');
+    if(heading==null) return t+(intro ? ar('') : '<span class="wa" style="color:#ff5a5f">-</span>');
     var rel = ((w.dir+180-heading)%360+360)%360, k = Math.round(rel/45)%8;
     var blue = (k===0 || k===1 || k===7);
     return t+'<span style="color:'+(blue ? '#4da3ff' : '#ff5a5f')+'">'+ar(AR[k])+'</span>';
@@ -732,36 +735,13 @@
     if(!gpsLost && Date.now()-lastFixT>25000) gpsLost = true;
     updateAcc();
   }, 2000);
-  // mile marker: nearest OSM milestone to the car (cached in a 5 km window)
-  var msData = [], msCenter = null, msBusy = false, msTry = 0;
-  function loadMiles(){
-    if(!pos || msBusy || Date.now()-msTry<20000) return;
-    if(msCenter && msCenter.distanceTo(pos)<2500) return;
-    msBusy = true; msTry = Date.now();
-    var c = L.latLng(pos.lat,pos.lng);
-    ovp('[out:json][timeout:20];node(around:5000,'+c.lat.toFixed(5)+','+c.lng.toFixed(5)+')[highway=milestone];out;').then(function(d){
-      var arr = [];
-      (d.elements||[]).forEach(function(e){
-        var t = e.tags||{}, raw = t.distance!=null ? t.distance : (t.pk!=null ? t.pk : (t.ref!=null ? t.ref : t.name));
-        var m = /\d+(?:\.\d+)?/.exec(raw==null ? '' : String(raw));
-        if(m) arr.push({lat:e.lat,lng:e.lon,mile:Math.round(parseFloat(m[0])),road:String(t['highway:ref']||t.road||'')});
-      });
-      msData = arr; msCenter = c; msBusy = false; updMile();
-    }).catch(function(){ msBusy = false; });
-  }
+  // mile marker button: shows the mile from the road lookup (roadInfo)
   function updMile(){
-    var t = document.getElementById('mileTxt'), b = document.getElementById('mileBtn');
-    if(!t || !b) return;
-    var best = null, bd = 1e9;
-    if(pos) msData.forEach(function(m){
-      var d = pos.distanceTo(L.latLng(m.lat,m.lng));
-      if(d<bd){ bd = d; best = m; }
-    });
-    var ok = best && bd<=900;
-    t.textContent = ok ? best.mile : '--'; t.style.color = ok ? '#fff' : '#e5484d';
-    b.classList.toggle('on',!!ok);
+    var t = document.getElementById('mileTxt'); if(!t) return;
+    var ok = roadInfo && roadInfo.mm!=null;
+    t.textContent = ok ? Math.round(roadInfo.mm) : '--'; t.style.color = '#fff';
   }
-  setInterval(function(){ loadMiles(); updMile(); },3000);
+  setInterval(updMile,3000);
   var wAng = {w:0,r:0}, wHas = {w:false,r:false};
   function unwrapA(k,t){
     if(!wHas[k]){ wHas[k] = true; wAng[k] = t; return t }
@@ -943,16 +923,44 @@
   var roadInfo = null, roadBusy = false, roadPos = null, roadT = 0;
   var GREEN = '#14a35a';
   function roadTxt(){
-    var rd = roadInfo ? '<span style="color:'+GREEN+'">'+roadInfo.name+' mm '+Math.round(roadInfo.mm)+'</span>' : RDASH;
-    return rd+tollTxt();
+    var rd = (roadInfo && roadInfo.name) ? '<span>'+roadInfo.name+'</span>' : '<span>--</span>';
+    var mm = '<span class="mmk">'+((roadInfo && roadInfo.mm!=null) ? Math.round(roadInfo.mm) : '--')+'</span>';
+    return rd+mm+cityTxt()+tollTxt();
+  }
+  // nearest city or town, with an arrow: up = ahead, down = behind
+  var cities = [], cityCenter = null, cityBusy = false, cityTry = 0;
+  function loadCities(){
+    if(!pos || cityBusy || Date.now()-cityTry<30000) return;
+    if(cityCenter && cityCenter.distanceTo(pos)<25000) return;
+    cityBusy = true; cityTry = Date.now();
+    var c = L.latLng(pos.lat,pos.lng);
+    ovp('[out:json][timeout:25];node(around:90000,'+c.lat.toFixed(4)+','+c.lng.toFixed(4)+')[place~"^(city|town)$"][name];out;').then(function(d){
+      cities = (d.elements||[]).map(function(e){ return {lat:e.lat,lng:e.lon,name:e.tags.name}; });
+      cityCenter = c; cityBusy = false; refreshBar();
+    }).catch(function(){ cityBusy = false; });
+  }
+  setInterval(loadCities,5000);
+  function cityTxt(){
+    if(!pos || !cities.length) return '<span class="ell">--</span>';
+    var best = null, bd = 1e12;
+    cities.forEach(function(c){ var d = pos.distanceTo(L.latLng(c.lat,c.lng)); if(d<bd){ bd = d; best = c; } });
+    var mi = bd/1609.34, h = curHeading(); if(h==null) h = lastHeading;
+    var arrow = '';
+    if(h!=null){
+      var b = bearingBetween(pos,L.latLng(best.lat,best.lng)), df = Math.abs(((b-h)%360+540)%360-180);
+      arrow = df<90 ? '↑' : '↓';
+    }
+    var st = stateAt(best.lat,best.lng);
+    return '<span class="ell">'+arrow+' '+(mi<10 ? mi.toFixed(1) : Math.round(mi))+' '+best.name+(st ? ' '+st : '')+'</span>';
   }
   function tollTxt(){
+    if(!routeMeta || !cum.length) return '<span class="rt">--</span>';
     var p = null;
-    if(routeMeta && tollSegs.length && pos && cum.length){
+    if(tollSegs.length && pos){
       var al = snap(pos.lat,pos.lng).along;
       tollSegs.forEach(function(t){ if(al>=t.a-50 && al<=t.b+50) p = (p||0)+t.usd; });
     }
-    return '<span>$</span>'+(p!=null ? '<span>'+(p<10 ? p.toFixed(2) : Math.round(p))+'</span>' : RDASH);
+    return p!=null ? '<span class="rt">$ '+(p<10 ? p.toFixed(2) : Math.round(p))+'</span>' : '<span class="rt">No tolls</span>';
   }
   function loadRoad(){
     if(!pos || roadBusy) return;
@@ -994,7 +1002,7 @@
           mm = Math.round(mm*10)/10;
         }
       }
-      roadInfo = (name && mm!=null) ? {name:name,mm:mm} : null; roadPos = here; refreshBar();
+      roadInfo = (name || mm!=null) ? {name:name||null,mm:mm} : null; roadPos = here; updMile(); refreshBar();
       roadBusy = false;
     }).catch(function(){ roadBusy = false; });
   }
