@@ -833,13 +833,13 @@
     if(sevBusyF) return; sevBusyF = true;
     sevLoadUS().then(function(us){
       if(us===null){ sevBusyF = false; return }
-      sevAll = us; sevDist();
+      sevAll = us; sevUpdatedAt = Date.now(); sevDist();
       // fetch the real centre of the zones of the nearest alerts that have no polygon
       var need = sevAll.filter(function(x){ return x.lat==null && x.zone }).slice(0,14);
       return Promise.all(need.map(sevGetCenter)).then(function(){ sevDist(); sevBusyF = false; sevButton(); });
     }).catch(function(){ sevBusyF = false });
   }
-  var sevBusyF = false;
+  var sevBusyF = false, sevUpdatedAt = 0;
   function sevButton(){
     var t = document.getElementById('sevTxt'), bt = document.getElementById('sevBtn'); if(!t || !bt) return;
     var best = sevAll.length ? sevAll[0] : null;
@@ -847,6 +847,14 @@
     bt.classList.toggle('alert',!!best);
     t.textContent = best ? best.type : 'CL'; t.style.fontSize = best && best.type.length>3 ? '17px' : '';
   }
+  function sevAgeTxt(busy){
+    var t = routeMeta ? wxUpdatedAt : sevUpdatedAt;
+    if(busy) return 'Updating…';
+    if(!t) return 'Not updated yet';
+    var m = Math.floor((Date.now()-t)/60000);
+    return (routeMeta ? 'Route weather' : 'Alerts')+' updated '+(m<1 ? 'just now' : m+' min ago');
+  }
+  setInterval(function(){ var e = document.getElementById('sevAge'); if(e && document.getElementById('sevPop').classList.contains('open')) e.textContent = sevAgeTxt(routeMeta ? wxState==='loading' : sevBusyF); },15000);
   var sevRoute = [], sevGust = [];
   function sevRouteList(){
     sevRoute = []; sevGust = [];
@@ -864,13 +872,45 @@
     box.innerHTML = '';
     var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: 48 states + Alaska · '+sevAll.length+' alerts';
     function head(t){ var h = document.createElement('div'); h.textContent = t; h.style.cssText = 'font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;padding:8px 4px 4px'; box.appendChild(h); }
+    // "Route" button on the right: builds a route to this place
+    function wrap(el,r){
+      if(r.lat==null) return;
+      var tx = document.createElement('div'); tx.style.cssText = 'flex:1;min-width:0';
+      while(el.firstChild) tx.appendChild(el.firstChild);
+      el.style.cssText = 'display:flex;align-items:center;gap:10px'; el.appendChild(tx);
+      var rb = document.createElement('button'); rb.textContent = 'Route';
+      rb.style.cssText = 'flex:none;padding:9px 14px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:#ff9f1a;color:#000';
+      rb.onclick = function(ev){
+        ev.stopPropagation();
+        var nm = r.place || ((r.desc ? r.desc.split(';')[0]+', ' : '')+(r.st||'')) || (r.lat.toFixed(4)+', '+r.lng.toFixed(4));
+        var toI = document.getElementById('to'), fromI = document.getElementById('from');
+        toI.value = nm; toI.dataset.lat = r.lat; toI.dataset.lng = r.lng;
+        fromI.value = ''; delete fromI.dataset.lat; delete fromI.dataset.lng;
+        document.getElementById('coord').value = '';
+        document.getElementById('sevPop').classList.remove('open');
+        document.getElementById('go').onclick();
+      };
+      el.appendChild(rb);
+    }
     function row(r,color){
       var el = document.createElement('div'); el.className = 'it';
       var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = color;
       var sm = document.createElement('small');
       sm.textContent = (r.place||((r.desc ? r.desc.split(';')[0] : '')+(r.st ? (r.desc ? ', ' : '')+r.st : '')))+(r.mi!=null ? ' · '+(r.mi<0.5 ? 'NOW' : (r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi') : '');
-      el.appendChild(b); el.appendChild(sm); box.appendChild(el);
+      el.appendChild(b); el.appendChild(sm); wrap(el,r); box.appendChild(el);
     }
+    var tt = routeMeta ? wxUpdatedAt : sevUpdatedAt, busy = routeMeta ? wxState==='loading' : sevBusyF;
+    var bar = document.createElement('div'); bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 4px 10px;border-bottom:2px solid var(--line);margin-bottom:4px';
+    var ag = document.createElement('small'); ag.id = 'sevAge'; ag.style.cssText = 'color:var(--mute);font-size:13px'; ag.textContent = sevAgeTxt(busy);
+    var rb = document.createElement('button'); rb.textContent = busy ? 'Updating…' : 'Refresh'; rb.disabled = busy;
+    rb.style.cssText = 'flex:none;padding:9px 16px;font-size:15px;font-weight:700;border:0;border-radius:8px;background:var(--line);color:var(--text)';
+    rb.onclick = function(){
+      hereAlT = 0; homeAlT = 0; pollAlerts(); sevLoad();
+      if(routeMeta) loadRouteWx();
+      sevRender(box,false);
+      if(!routeMeta) setTimeout(function(){ if(document.getElementById('sevPop').classList.contains('open')) sevFill() },4000);
+    };
+    bar.appendChild(ag); bar.appendChild(rb); box.appendChild(bar);
     if(routeMeta){
       if(sevGust.length){
         head('Wind on your route · gust 30+');
@@ -879,7 +919,7 @@
           var b = document.createElement('b'); b.innerHTML = fmtWind0(r.w,r.w.hd); b.style.fontSize = '17px';
           var sm = document.createElement('small');
           sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+' · '+Math.round(r.len)+' mi'+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
-          el.appendChild(b); el.appendChild(sm); box.appendChild(el);
+          el.appendChild(b); el.appendChild(sm); wrap(el,r); box.appendChild(el);
         });
       }
       head('On your route · nearest first');
@@ -900,33 +940,39 @@
       if(c){ x.lat = c.lat; x.lng = c.lng; } return x;
     }).catch(function(){ sevZone[x.zone] = null; return x; });
   }
+  var sevPl = {};
   function sevRev(x){
     return fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat='+x.lat.toFixed(3)+'&lon='+x.lng.toFixed(3))
       .then(function(r){ return r.json() }).then(function(j){
         var a = (j && j.address) || {}, nm = a.city||a.town||a.village||a.hamlet||a.municipality||a.county||'';
         var c = a['ISO3166-2-lvl4'], st = c ? c.split('-')[1] : x.st;
-        if(nm) x.place = nm+', '+st;
+        if(nm){ x.place = nm+', '+st; sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)] = x.place; }
       }).catch(function(){});
+  }
+  function sevFill(){
+    var pop = document.getElementById('sevPop'), box = document.getElementById('sevList');
+    if(!pop.classList.contains('open')) return;
+    var my = ++sevSeq;
+    sevRouteList(); sevDist();
+    var pick = sevAll.slice(0,15); sevRows = pick;
+    sevGust.concat(sevRoute,pick).forEach(function(x){ if(x.lat!=null && sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]) x.place = sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]; });
+    sevRender(box,false); sevButton();
+    // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
+    var seq = Promise.resolve();
+    sevGust.concat(sevRoute,pick).forEach(function(x){
+      seq = seq.then(function(){
+        if(my!==sevSeq || x.lat==null || x.place) return;
+        return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
+      });
+    });
   }
   function sevOpen(){
     var pop = document.getElementById('sevPop'), box = document.getElementById('sevList');
     if(pop.classList.contains('open')){ pop.classList.remove('open'); return }
     closePops(pop); pop.classList.add('full','open');
-    var my = ++sevSeq; sevRows = []; sevRouteList(); sevRender(box,true);
+    ++sevSeq; sevRows = []; sevRouteList(); sevRender(box,true);
     sevLoad();
-    setTimeout(function(){
-      if(my!==sevSeq) return;
-      sevDist();
-      var pick = sevAll.slice(0,15); sevRows = pick; sevRender(box,false); sevButton();
-      // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
-      var seq = Promise.resolve();
-      sevGust.concat(sevRoute,pick).forEach(function(x){
-        seq = seq.then(function(){
-          if(my!==sevSeq || x.lat==null) return;
-          return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
-        });
-      });
-    },900);
+    setTimeout(sevFill,900);
   }
   var sevBtn = document.getElementById('sevBtn');
   if(sevBtn) sevBtn.onclick = sevOpen;
@@ -2132,7 +2178,7 @@
   }
 
   // --- weather along the route (Open-Meteo forecast + NWS alerts) ---
-  var wxItems = [], wxState = 'none', wxSeq = 0, wxWindWorst = null, wxWinds = [];
+  var wxUpdatedAt = 0, wxItems = [], wxState = 'none', wxSeq = 0, wxWindWorst = null, wxWinds = [];
   var WXC = {green:'#3ddc84', yellow:'#ffd23f', red:'#ff5a5f', purple:'#c084fc'};
   function pointAt(al){
     var hi = cum.length-1;
@@ -2184,7 +2230,7 @@
     if(!routeMeta || !cum.length) return;
     var my = ++wxSeq; wxState = 'loading';
     var a = (pos && !planFuture()) ? snap(pos.lat,pos.lng).along : 0, total = cum[cum.length-1], base = planBase();
-    var pts = [], step = Math.max(20*1609.34,(total-a)/120), maxD = total;
+    var pts = [], step = Math.max(10*1609.34,(total-a)/120), maxD = total;
     for(var d=0; d<=maxD && a+d<=total; d+=step){
       var ll = pointAt(a+d);
       pts.push({al:a+d,lat:ll.lat,lng:ll.lng,hd:routeHeadingAt(a+d),eta:base+(d/1609.34)/avgSpeed*3600000});
@@ -2194,12 +2240,22 @@
       +'&longitude='+pts.map(function(p){return p.lng.toFixed(3)}).join(',')
       +'&hourly=temperature_2m,dew_point_2m,relative_humidity_2m,pressure_msl,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&timeformat=unixtime&timezone=GMT&forecast_days=8';
     var fc = fetch(u).then(function(r){return r.json()}).catch(function(){return null});
-    var alertPts = pts.filter(function(p,i){return i%2===0}).slice(0,8);
-    var al = Promise.all(alertPts.map(function(p){
-      return fetch('https://api.weather.gov/alerts/active?point='+p.lat.toFixed(4)+','+p.lng.toFixed(4))
-        .then(function(r){return r.json()}).then(function(j){return {p:p,f:j.features||[],ok:true}})
-        .catch(function(){return {p:p,f:[],ok:false}});
-    }));
+    // official alerts over the whole route: one point about every 30 miles (at most 60 requests), 6 at a time
+    var kA = Math.max(1,Math.ceil(30*1609.34/step)); while(Math.ceil(pts.length/kA)>60) kA++;
+    var alertPts = pts.filter(function(p,i){return i%kA===0});
+    var al = new Promise(function(resolve){
+      var out = [], idx = 0, run = 0;
+      function next(){
+        if(idx>=alertPts.length){ if(run===0) resolve(out); return }
+        var p = alertPts[idx++]; run++;
+        fetch('https://api.weather.gov/alerts/active?point='+p.lat.toFixed(4)+','+p.lng.toFixed(4))
+          .then(function(r){return r.json()}).then(function(j){ out.push({p:p,f:j.features||[],ok:true}) })
+          .catch(function(){ out.push({p:p,f:[],ok:false}) })
+          .then(function(){ run--; next(); });
+      }
+      if(!alertPts.length) resolve(out);
+      for(var q=0;q<6;q++) next();
+    });
     Promise.all([fc,al]).then(function(res){
       if(my!==wxSeq) return;
       var items = [], d = res[0], winds = [];
@@ -2231,6 +2287,8 @@
       wxWindWorst = worst; wxWinds = winds;
       wxItems = items;
       wxState = (d || anyAlertOk) ? 'ok' : 'error';
+      if(wxState==='ok') wxUpdatedAt = Date.now();
+      if(document.getElementById('sevPop').classList.contains('open')) sevFill();
       lastBar = null; updateRouteInfo(null,true);
     });
   }
