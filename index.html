@@ -204,11 +204,9 @@
   .wa{display:inline-block}
   .wnd{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;transition:transform 1.2s ease-in-out,opacity .5s;pointer-events:none}
   .wnd>span{display:block;width:100%;height:100%}
-  #wndW svg{stroke-width:3.6}
-  #wndR svg{stroke-width:3}
+  .wnd svg{stroke-width:3.4}
   .wnd svg{width:100%;height:100%}
-  #wndRi.sweep,#wndWi.sweep{animation:sweepWA 4.8s ease-in-out}
-  .wa.wi{color:#fff !important;animation:sweepWA 4.8s ease-in-out}
+  .wa.wi{color:#fff !important}
   @keyframes sweepWA{0%,100%{transform:rotate(0deg)}50%{transform:rotate(270deg)}}
   #setPop,#infoPop{overflow-y:auto}
   #setPop input{width:100%;padding:12px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
@@ -380,7 +378,7 @@
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
   var AW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V21M12 3L5 10M12 3L19 10"/></svg>';
-  specsL[4]={id:'windBtn',key:'e12',html:'<span class="wnd" id="wndW" style="color:#fff"><span id="wndWi">'+AW+'</span></span><span class="wnd" id="wndR" style="color:#ff5a5f"><span id="wndRi">'+AW+'</span></span>',label:'Wind: white = wind now, red = against the truck'};
+  specsL[4]={id:'windBtn',key:'e12',html:'<span class="wnd" id="wndR" style="color:#ff5a5f"><span id="wndRi">'+AW+'</span></span><span class="wnd" id="wndW" style="color:#fff"><span id="wndWi">'+AW+'</span></span>',label:'Wind: white = wind now, red = against the truck'};
   specsL[n-1]={id:'setBtn',hide:true,skey:'xset',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
@@ -590,12 +588,41 @@
   var panelEl = document.getElementById('panel');
   function openPanel(){ closePops(); var sp = document.getElementById('stPanel'); if(sp) sp.classList.remove('open'); ['savedPanel','histPanel'].forEach(function(i){ var e = document.getElementById(i); if(e) e.classList.remove('open') }); panelEl.classList.add('open'); if(typeof renderLists==='function') renderLists(); }
   var arrowIntroUntil = 0, arrowIntroStart = 0;
+  // arrows: swing one way, then the other, then turn smoothly to the real direction, then the colors switch on
+  var INTRO_V = 130, INTRO_MS = 5100;
+  function normA(x){ x = ((x%360)+360)%360; return x>180 ? x-360 : x; }
+  function introKeys(fa){
+    var a = 120, b = -120, t1 = a/INTRO_V, t2 = (a-b)/INTRO_V, t3 = Math.abs(fa-b)/INTRO_V, T = t1+t2+t3;
+    return {keys:[{transform:'rotate(0deg)',offset:0},{transform:'rotate('+a+'deg)',offset:t1/T},{transform:'rotate('+b+'deg)',offset:(t1+t2)/T},{transform:'rotate('+fa+'deg)',offset:1}],dur:T*1000};
+  }
+  function introApply(){
+    if(Date.now() >= arrowIntroUntil || !info.querySelectorAll || !document.body.animate) return;
+    var el = Date.now()-arrowIntroStart;
+    [].forEach.call(info.querySelectorAll('.wa.wi'),function(e){
+      if(e.getAnimations && e.getAnimations().length) return;
+      var k = introKeys(normA(parseFloat(e.getAttribute('data-fa'))||0));
+      var an = e.animate(k.keys,{duration:k.dur,easing:'linear',fill:'forwards'}); an.currentTime = el;
+    });
+  }
+  var wIntroAnims = [];
+  function windBtnIntro(){
+    var W = document.getElementById('wndW'), R = document.getElementById('wndR'); if(!W || !R || !W.animate) return;
+    wIntroAnims.forEach(function(a){ try{ a.cancel() }catch(e){} }); wIntroAnims = [];
+    var tg = {w: windInfo ? normA(windInfo.dir+180) : 0, r: 0}, h = curHeading();
+    if(windInfo && h!=null) tg.r = normA(windInfo.dir+180-h);
+    [['w',W],['r',R]].forEach(function(p){
+      var fa = tg[p[0]], el = p[1], k = introKeys(fa);
+      el.style.transition = 'none';
+      var an = el.animate(k.keys,{duration:k.dur,easing:'linear',fill:'forwards'});
+      an.onfinish = function(){ el.style.transform = 'rotate('+fa+'deg)'; wAng[p[0]] = fa; wHas[p[0]] = true; try{ an.cancel() }catch(e){} el.style.transition = ''; };
+      wIntroAnims.push(an);
+    });
+  }
   function arrowIntro(){
-    arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+4850;
-    ['wndRi','wndWi'].forEach(function(id){ var ri = document.getElementById(id); if(ri){ ri.classList.remove('sweep'); void ri.getBoundingClientRect(); ri.classList.add('sweep'); setTimeout(function(){ ri.classList.remove('sweep') },4900); } });
-    try{ updWindBtn(); }catch(e){}
+    arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+INTRO_MS;
+    try{ windBtnIntro(); }catch(e){}
     lastBar = null; try{ refreshBar(); }catch(e){}
-    setTimeout(function(){ lastBar = null; try{ refreshBar(); }catch(e){} }, 4900);
+    setTimeout(function(){ lastBar = null; try{ refreshBar(); }catch(e){} }, INTRO_MS+80);
   }
   function closePanel(){
     panelEl.classList.remove('open');
@@ -634,12 +661,13 @@
     if(strong) gs = '<span class="flash" style="color:#ff5a5f">'+gs+'</span>';
     var t = p2(w.spd)+'G'+gs;
     var intro = Date.now() < arrowIntroUntil;
-    function ar(g){ return intro ? '<span class="wa wi" style="animation-delay:-'+((Date.now()-arrowIntroStart)/1000).toFixed(2)+'s">↙</span>' : '<span class="wa">'+g+'</span>'; }
-    t += ar(AR[Math.round(((w.dir+180)%360)/45)%8]);
-    if(heading==null) return t+(intro ? ar('') : '<span class="wa" style="color:#ff5a5f">-</span>');
+    function ar(g,k){ return intro ? '<span class="wa wi" data-fa="'+(k*45)+'">↑</span>' : '<span class="wa">'+g+'</span>'; }
+    var k0 = Math.round(((w.dir+180)%360)/45)%8;
+    t += ar(AR[k0],k0);
+    if(heading==null) return t+(intro ? ar('',0) : '<span class="wa" style="color:#ff5a5f">-</span>');
     var rel = ((w.dir+180-heading)%360+360)%360, k = Math.round(rel/45)%8;
     var blue = (k===0 || k===1 || k===7);
-    return t+'<span style="color:'+(blue ? '#4da3ff' : '#ff5a5f')+'">'+ar(AR[k])+'</span>';
+    return t+'<span style="color:'+(blue ? '#4da3ff' : '#ff5a5f')+'">'+ar(AR[k],k)+'</span>';
   }
   var RDASH = '<span style="color:#ff5a5f">--</span>';
   function curHeading(){ return moveNow ? lastHeading : null; }
@@ -754,9 +782,7 @@
     if(!W || !R) return;
     W.style.opacity = '1'; R.style.opacity = '1';
     // route just started: both arrows point up and make their circle first
-    if(Date.now() < arrowIntroUntil){
-      W.style.transform = 'rotate('+unwrapA('w',0)+'deg)'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; return;
-    }
+    if(Date.now() < arrowIntroUntil) return;
     if(!windInfo){ W.style.opacity = '.25'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; return }
     var abs = (windInfo.dir+180)%360, h = curHeading();
     W.style.transform = 'rotate('+unwrapA('w',abs)+'deg)';
@@ -799,6 +825,7 @@
   function elevTxt(){ return altFt==null ? RDASH : altFt.toLocaleString('en-US'); }
   function fitBar(){
     var lns = info.querySelectorAll('.ln'); if(!lns.length) return;
+    try{ introApply(); }catch(e){}
     var n = lns.length;
     info.style.setProperty('--ip','14px'); info.style.fontSize = '19px';
     var CW = info.clientWidth, H = info.clientHeight, m = 0;
