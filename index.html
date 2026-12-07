@@ -667,7 +667,7 @@
   }
   function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),wxCode(windInfo),'') : RDASH; }
   // worst weather ahead on the route
-  function routeLine(){
+  function wxRouteLine(){
     if(!routeMeta) return RDASH;
     var wb = routeWindBest(), a = pos ? snap(pos.lat,pos.lng).along : 0, best = null;
     wxItems.forEach(function(it){
@@ -2304,7 +2304,7 @@
     clearTimeout(infoTimer);
     var html = '<div class="ln"><span>'+(mi<10 ? mi.toFixed(1) : Math.round(mi).toLocaleString('en-US'))+'</span><span>'+h+':'+(m<10?'0':'')+m+'</span><span class="eta">'+eta+(tz?' '+tz:'')+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
       +'<div class="ln">'+curLine()+'</div>'
-      +'<div class="ln">'+routeLine()+'</div>'
+      +'<div class="ln">'+wxRouteLine()+'</div>'
       +'<div class="ln">'+roadTxt()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>';
     if(html!==lastBar){ info.innerHTML = html; lastBar = html; }
