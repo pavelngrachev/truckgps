@@ -16,8 +16,9 @@
   :root{--sb:env(safe-area-inset-bottom,0px)}
   @media (display-mode:standalone){:root{--sb:0px}}
   .sa{--sb:0px}
-  .sa #info,.sa #info.route{padding-left:var(--r,13px) !important;padding-right:var(--r,13px) !important}
-  @media (display-mode:standalone){#info,#info.route{padding-left:var(--r,13px) !important;padding-right:var(--r,13px) !important}}
+  .sa #info,.sa #info.route{padding-left:var(--ip,var(--r,13px)) !important;padding-right:var(--ip,var(--r,13px)) !important}
+  @media (display-mode:standalone){#info,#info.route{padding-left:var(--ip,var(--r,13px)) !important;padding-right:var(--ip,var(--r,13px)) !important}}
+  #info,#info.route{padding-left:var(--ip,14px) !important;padding-right:var(--ip,14px) !important}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,"Segoe UI",sans-serif}
   html,body{overflow:hidden;position:fixed;width:100%;height:100%;overscroll-behavior:none}
   #map{position:absolute;inset:0;touch-action:none !important}
@@ -206,7 +207,7 @@
   #wndW svg{stroke-width:3.6}
   #wndR svg{stroke-width:3}
   .wnd svg{width:100%;height:100%}
-  #wndRi.sweep{animation:sweepWA 4.8s ease-in-out}
+  #wndRi.sweep,#wndWi.sweep{animation:sweepWA 4.8s ease-in-out}
   .wa.wi{color:#fff !important;animation:sweepWA 4.8s ease-in-out}
   @keyframes sweepWA{0%,100%{transform:rotate(0deg)}50%{transform:rotate(270deg)}}
   #setPop,#infoPop{overflow-y:auto}
@@ -379,7 +380,7 @@
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
   var AW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V21M12 3L5 10M12 3L19 10"/></svg>';
-  specsL[4]={id:'windBtn',key:'e12',html:'<span class="wnd" id="wndW" style="color:#fff"><span>'+AW+'</span></span><span class="wnd" id="wndR" style="color:#ff5a5f"><span id="wndRi">'+AW+'</span></span>',label:'Wind: white = wind now, red = against the truck'};
+  specsL[4]={id:'windBtn',key:'e12',html:'<span class="wnd" id="wndW" style="color:#fff"><span id="wndWi">'+AW+'</span></span><span class="wnd" id="wndR" style="color:#ff5a5f"><span id="wndRi">'+AW+'</span></span>',label:'Wind: white = wind now, red = against the truck'};
   specsL[n-1]={id:'setBtn',hide:true,skey:'xset',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
@@ -591,7 +592,8 @@
   var arrowIntroUntil = 0, arrowIntroStart = 0;
   function arrowIntro(){
     arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+4850;
-    var ri = document.getElementById('wndRi'); if(ri){ ri.classList.remove('sweep'); void ri.getBoundingClientRect(); ri.classList.add('sweep'); setTimeout(function(){ ri.classList.remove('sweep') },4900); }
+    ['wndRi','wndWi'].forEach(function(id){ var ri = document.getElementById(id); if(ri){ ri.classList.remove('sweep'); void ri.getBoundingClientRect(); ri.classList.add('sweep'); setTimeout(function(){ ri.classList.remove('sweep') },4900); } });
+    try{ updWindBtn(); }catch(e){}
     lastBar = null; try{ refreshBar(); }catch(e){}
     setTimeout(function(){ lastBar = null; try{ refreshBar(); }catch(e){} }, 4900);
   }
@@ -670,7 +672,7 @@
   }
   function locTxt(mi,lat,lng){
     var st = lat!=null ? stateAt(lat,lng) : '';
-    return (mi<0.5 ? 'NOW' : (mi<10 ? (Math.round(mi*10)/10).toString() : Math.round(mi)))+(st ? ' '+st : '');
+    return (mi<0.5 ? 'NOW' : ('000'+Math.min(9999,Math.round(mi))).slice(-4))+(st ? ' '+st : '');
   }
   function wxCode(o){
     var r = classifyFc((o.tF-32)/1.8,o.precip||0,o.code);
@@ -739,7 +741,7 @@
   function updMile(){
     var t = document.getElementById('mileTxt'); if(!t) return;
     var ok = roadInfo && roadInfo.mm!=null;
-    t.textContent = ok ? Math.round(roadInfo.mm) : '--'; t.style.color = '#fff';
+    t.textContent = ok ? Math.round(roadInfo.mm) : '--'; t.style.color = ok ? '#fff' : '#ff5a5f';
   }
   setInterval(updMile,3000);
   var wAng = {w:0,r:0}, wHas = {w:false,r:false};
@@ -750,11 +752,16 @@
   function updWindBtn(){
     var W = document.getElementById('wndW'), R = document.getElementById('wndR');
     if(!W || !R) return;
-    if(!windInfo){ W.style.opacity = R.style.opacity = '.25'; return }
+    W.style.opacity = '1'; R.style.opacity = '1';
+    // route just started: both arrows point up and make their circle first
+    if(Date.now() < arrowIntroUntil){
+      W.style.transform = 'rotate('+unwrapA('w',0)+'deg)'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; return;
+    }
+    if(!windInfo){ W.style.opacity = '.25'; R.style.transform = 'rotate('+unwrapA('r',0)+'deg)'; return }
     var abs = (windInfo.dir+180)%360, h = curHeading();
-    W.style.opacity = '1'; W.style.transform = 'rotate('+unwrapA('w',abs)+'deg)';
-    if(h==null){ R.style.opacity = '.25'; }
-    else { R.style.opacity = '1'; R.style.transform = 'rotate('+unwrapA('r',(((abs-h)%360)+360)%360)+'deg)'; }
+    W.style.transform = 'rotate('+unwrapA('w',abs)+'deg)';
+    // red = wind against the truck; straight up while standing still
+    R.style.transform = 'rotate('+unwrapA('r',h==null ? 0 : (((abs-h)%360)+360)%360)+'deg)';
   }
   setInterval(updWindBtn,500);
   function pressTxt(){ return (windInfo && windInfo.press!=null) ? (windInfo.press*0.02953).toFixed(2)+' INHG' : RDASH; }
@@ -762,7 +769,7 @@
   function tempSpan(v){ return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°F' : v+'°F'; }
   function destTxt(){ return destTempF==null ? RDASH : tempSpan(destTempF); }
   function curTempTxt(){ return (windInfo && windInfo.temp!=null) ? tempSpan(Math.round(windInfo.temp)) : RDASH; }
-  function tShort(v){ v=Math.round(v); return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°' : v+'°'; }
+  function tShort(v){ v=Math.round(v); var t = v<0 ? '-'+('0'+Math.min(99,-v)).slice(-2) : ('00'+v).slice(-3); return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+t+'</span>°' : t+'°'; }
   function ctShort(){ return (windInfo && windInfo.temp!=null) ? tShort(windInfo.temp) : RDASH; }
   function dpTxt(){ return (windInfo && windInfo.dp!=null) ? 'DP'+Math.round(windInfo.dp)+'°' : 'DP'+RDASH; }
   function rhTxt(){ return (windInfo && windInfo.rh!=null) ? Math.round(windInfo.rh)+'%' : RDASH; }
@@ -792,13 +799,23 @@
   function elevTxt(){ return altFt==null ? RDASH : altFt.toLocaleString('en-US'); }
   function fitBar(){
     var lns = info.querySelectorAll('.ln'); if(!lns.length) return;
-    info.style.fontSize = '19px';
-    var cs = getComputedStyle(info), w = info.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight), H = info.clientHeight, f = 19;
+    var n = lns.length;
+    info.style.setProperty('--ip','14px'); info.style.fontSize = '19px';
+    var CW = info.clientWidth, H = info.clientHeight, m = 0;
     [].forEach.call(lns,function(l){
-      var sw = l.scrollWidth; if(sw>w && w>0) f = Math.min(f,19*w/sw*0.985);
+      if(l.querySelector('.ell')) return;
+      var o = l.style.width; l.style.width = 'max-content';
+      var w = l.getBoundingClientRect().width; l.style.width = o;
+      if(w>m) m = w;
     });
-    f = Math.min(f,(H-6*3)/(lns.length*1.04));
-    info.style.fontSize = Math.max(10,f)+'px';
+    m /= 19;
+    var f = 19;
+    if(m>0 && CW>0) f = (CW-2*H/(n+1))/(m-2.08*n/(n+1));
+    f = Math.min(f,26,(H-3*(n+1))/(1.04*n));
+    f = Math.max(10,f);
+    var g = Math.max(3,(H-1.04*n*f)/(n+1));
+    info.style.fontSize = f+'px';
+    info.style.setProperty('--ip',g+'px');
   }
   window.addEventListener('resize', fitBar);
   function showIdleBar(){
@@ -923,8 +940,8 @@
   var roadInfo = null, roadBusy = false, roadPos = null, roadT = 0;
   var GREEN = '#14a35a';
   function roadTxt(){
-    var rd = (roadInfo && roadInfo.name) ? '<span>'+roadInfo.name+'</span>' : '<span>--</span>';
-    var mm = '<span class="mmk">'+((roadInfo && roadInfo.mm!=null) ? Math.round(roadInfo.mm) : '--')+'</span>';
+    var rd = (roadInfo && roadInfo.name) ? '<span>'+roadInfo.name+'</span>' : '<span style="color:#ff5a5f">--</span>';
+    var mm = (roadInfo && roadInfo.mm!=null) ? '<span class="mmk">'+Math.round(roadInfo.mm)+'</span>' : '<span class="mmk" style="color:#ff5a5f">--</span>';
     return rd+mm+cityTxt()+tollTxt();
   }
   // nearest city or town, with an arrow: up = ahead, down = behind
@@ -941,7 +958,7 @@
   }
   setInterval(loadCities,5000);
   function cityTxt(){
-    if(!pos || !cities.length) return '<span class="ell">--</span>';
+    if(!pos || !cities.length) return '<span class="ell" style="color:#ff5a5f">--</span>';
     var best = null, bd = 1e12;
     cities.forEach(function(c){ var d = pos.distanceTo(L.latLng(c.lat,c.lng)); if(d<bd){ bd = d; best = c; } });
     var mi = bd/1609.34, h = curHeading(); if(h==null) h = lastHeading;
@@ -954,7 +971,7 @@
     return '<span class="ell">'+arrow+' '+(mi<10 ? mi.toFixed(1) : Math.round(mi))+' '+best.name+(st ? ' '+st : '')+'</span>';
   }
   function tollTxt(){
-    if(!routeMeta || !cum.length) return '<span class="rt">--</span>';
+    if(!routeMeta || !cum.length) return '<span class="rt" style="color:#ff5a5f">--</span>';
     var p = null;
     if(tollSegs.length && pos){
       var al = snap(pos.lat,pos.lng).along;
