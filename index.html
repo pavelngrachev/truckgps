@@ -735,6 +735,19 @@
     });
     return best;
   }
+  // stretches of the route where the gust is 30+ mph: [{from,to (m along), w: strongest point}]
+  function wxGustAhead(){
+    var a = pos ? snap(pos.lat,pos.lng).along : 0, segs = [], cur = null, step = 20*1609.34;
+    if(wxWinds.length>1) step = Math.max(1609.34,wxWinds[1].al-wxWinds[0].al);
+    wxWinds.slice().sort(function(x,y){ return x.al-y.al }).forEach(function(w){
+      var g = w.gust!=null ? w.gust : w.spd;
+      if(w.al < a-step || g==null || g<30){ cur = null; return }
+      if(cur && w.al-cur.last<=step*1.5){ cur.last = w.al; if(g>cur.g){ cur.g = g; cur.w = w; } }
+      else { cur = {first:w.al,last:w.al,g:g,w:w,start:w}; segs.push(cur); }
+    });
+    segs.forEach(function(g){ g.len = (g.last-g.first+step)/1609.34; g.mi = Math.max(0,(g.first-a)/1609.34); });
+    return segs;
+  }
   function wxRouteLine(){
     if(!routeMeta) return RDASH;
     var wb = routeWindBest(); if(!wb) return RDASH;
@@ -745,6 +758,7 @@
       if(near) P = near;
       code = '<span class="flash" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
     }
+    if(wxGustAhead().length) code += ' <span class="flash" style="color:#ff5a5f">G</span>';
     var o = {tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:wb.w.dir,spd:wb.w.spd,gust:wb.w.gust};
     return wxLine(o,wb.h,code,'');
   }
@@ -833,10 +847,11 @@
     bt.classList.toggle('alert',!!best);
     t.textContent = best ? best.type : 'CL'; t.style.fontSize = best && best.type.length>3 ? '17px' : '';
   }
-  var sevRoute = [];
+  var sevRoute = [], sevGust = [];
   function sevRouteList(){
-    sevRoute = [];
+    sevRoute = []; sevGust = [];
     if(!routeMeta || wxState!=='ok') return;
+    wxGustAhead().slice(0,12).forEach(function(g){ sevGust.push({w:g.w,lat:g.start.lat,lng:g.start.lng,st:(stateAt(g.start.lat,g.start.lng)||''),desc:'',mi:g.mi,len:g.len}); });
     var a = pos ? snap(pos.lat,pos.lng).along : 0, last = null;
     wxItems.filter(function(it){ return it.flash && it.al>=a-1500 }).sort(function(x,y){ return x.al-y.al }).forEach(function(it){
       if(last && last.type===it.type && it.al-last.al<40*1609.34) return;
@@ -857,6 +872,16 @@
       el.appendChild(b); el.appendChild(sm); box.appendChild(el);
     }
     if(routeMeta){
+      if(sevGust.length){
+        head('Wind on your route · gust 30+');
+        sevGust.forEach(function(r){
+          var el = document.createElement('div'); el.className = 'it';
+          var b = document.createElement('b'); b.innerHTML = fmtWind0(r.w,r.w.hd); b.style.fontSize = '17px';
+          var sm = document.createElement('small');
+          sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+' · '+Math.round(r.len)+' mi'+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
+          el.appendChild(b); el.appendChild(sm); box.appendChild(el);
+        });
+      }
       head('On your route · nearest first');
       if(sevRoute.length) sevRoute.forEach(function(r){ row(r,r.col||'#ff5a5f') });
       else { var n = document.createElement('div'); n.className = 'it'; n.innerHTML = '<small>'+(wxState==='ok' ? 'No driver alerts ahead on the route.' : 'Route weather is loading…')+'</small>'; box.appendChild(n); }
@@ -895,7 +920,7 @@
       var pick = sevAll.slice(0,15); sevRows = pick; sevRender(box,false); sevButton();
       // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
       var seq = Promise.resolve();
-      sevRoute.concat(pick).forEach(function(x){
+      sevGust.concat(sevRoute,pick).forEach(function(x){
         seq = seq.then(function(){
           if(my!==sevSeq || x.lat==null) return;
           return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
@@ -1651,7 +1676,7 @@
     if(speedVal) speedVal.textContent = avgSpeed + ' mph';
     var pv=document.getElementById('pSpd'); if(pv) pv.textContent = avgSpeed;
     try { localStorage.setItem('avgSpeed', avgSpeed); } catch(e){}
-    if(routeMeta) updateRouteInfo(null,true);
+    if(routeMeta){ updateRouteInfo(null,true); clearTimeout(window._spT); window._spT = setTimeout(function(){ if(routeMeta) loadRouteWx(); },2500); }
   }
   function changeSpeed(d){ avgSpeed = Math.min(85, Math.max(20, avgSpeed + d)); renderSpeed(); }
   document.getElementById('spMinus').onclick = function(){ changeSpeed(-1) };
