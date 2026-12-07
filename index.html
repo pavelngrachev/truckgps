@@ -683,6 +683,35 @@
     var st = lat!=null ? stateAt(lat,lng) : '';
     return (mi<0.5 ? 'NOW' : ('000'+Math.min(9999,Math.round(mi))).slice(-4))+(st ? ' '+st : '');
   }
+  var hereAl = null, hereAlPos = null, hereAlT = 0, homeAl = null, homeAlT = 0;
+  function codeWith(o,al){
+    if(al) return '<span class="flash" style="color:'+WXC[al.color]+'">'+al.type+'</span>';
+    return wxCode(o);
+  }
+  // official NWS alert (driver list) active right now at a point
+  function alertAt(lat,lng){
+    return fetch('https://api.weather.gov/alerts/active?point='+lat.toFixed(4)+','+lng.toFixed(4)).then(function(r){ return r.json() }).then(function(j){
+      var best = null, now = Date.now();
+      (j.features||[]).forEach(function(ft){
+        var pr = ft.properties||{}, c = classifyAlert(pr.event||''); if(!c) return;
+        var s0 = Date.parse(pr.onset||pr.effective||''), e0 = Date.parse(pr.ends||pr.expires||'');
+        if(!isNaN(s0) && now<s0) return; if(!isNaN(e0) && now>e0) return;
+        if(!best || c.rank>best.rank) best = c;
+      });
+      return {al:best};
+    }).catch(function(){ return null });
+  }
+  function pollAlerts(){
+    if(pos && (!hereAlPos || hereAlPos.distanceTo(pos)>8000 || Date.now()-hereAlT>300000)){
+      hereAlPos = pos; hereAlT = Date.now();
+      alertAt(pos.lat,pos.lng).then(function(r){ if(r){ hereAl = r.al; lastBar = null; refreshBar(); } });
+    }
+    if(homeLoc && Date.now()-homeAlT>600000){
+      homeAlT = Date.now();
+      alertAt(homeLoc.lat,homeLoc.lng).then(function(r){ if(r){ homeAl = r.al; lastBar = null; refreshBar(); } });
+    }
+  }
+  setInterval(pollAlerts,20000); setTimeout(pollAlerts,3000);
   function wxCode(o){
     var r = classifyFc((o.tF-32)/1.8,o.precip||0,o.code);
     return r ? '<span class="'+(r.flash?'flash':'')+'" style="color:'+WXC[r.color]+'">'+r.type+'</span>' : '<span>CL</span>';
@@ -696,26 +725,28 @@
       +'<span class="wc cp"'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+'</span> '
       +(P.spd!=null ? '<span class="wc cw">'+fmtWind(w,heading)+'</span>' : '<span class="wc cw">--</span>')+'<span class="wc ck">'+codeHtml+'</span>'+(loc ? '<span>'+loc+'</span>' : '');
   }
-  function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),wxCode(windInfo),'') : RDASH; }
-  // worst weather ahead on the route
+  function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),codeWith(windInfo,hereAl),'') : RDASH; }
+  // nearest driver-relevant weather event ahead on the route (code only)
+  function wxNearest(){
+    var a = pos ? snap(pos.lat,pos.lng).along : 0, best = null;
+    wxItems.forEach(function(it){
+      if(!it.flash || it.al < a-1500) return;
+      if(!best || it.al<best.al || (it.al===best.al && it.rank>best.rank)) best = it;
+    });
+    return best;
+  }
   function wxRouteLine(){
     if(!routeMeta) return RDASH;
-    var wb = routeWindBest(), a = pos ? snap(pos.lat,pos.lng).along : 0, best = null;
-    wxItems.forEach(function(it){
-      if(it.al < a-1500) return;
-      if(!best || it.rank>best.rank || (it.rank===best.rank && it.al<best.al)) best = it;
-    });
-    if(!wb) return RDASH;
-    var P = wb.w, code = '<span>CL</span>', loc = locTxt(wb.mi,wb.lat,wb.lng);
+    var wb = routeWindBest(); if(!wb) return RDASH;
+    var best = wxNearest(), P = wb.w, code = '<span>CL</span>';
     if(best){
       var near = null, nd = 1e18;
       wxWinds.forEach(function(w){ var d = Math.abs(w.al-best.al); if(d<nd){ nd = d; near = w; } });
       if(near) P = near;
-      code = '<span class="'+(best.flash?'flash':'')+'" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
-      loc = locTxt(Math.max(0,(best.al-a)/1609.34),best.lat,best.lng);
+      code = '<span class="flash" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
     }
     var o = {tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:wb.w.dir,spd:wb.w.spd,gust:wb.w.gust};
-    return wxLine(o,wb.h,code,loc);
+    return wxLine(o,wb.h,code,'');
   }
   function loadWind(){
     if(!pos || windBusy) return;
@@ -802,17 +833,37 @@
     bt.classList.toggle('alert',!!best);
     t.textContent = best ? best.type : 'CL'; t.style.fontSize = best && best.type.length>3 ? '17px' : '';
   }
+  var sevRoute = [];
+  function sevRouteList(){
+    sevRoute = [];
+    if(!routeMeta || wxState!=='ok') return;
+    var a = pos ? snap(pos.lat,pos.lng).along : 0, last = null;
+    wxItems.filter(function(it){ return it.flash && it.al>=a-1500 }).sort(function(x,y){ return x.al-y.al }).forEach(function(it){
+      if(last && last.type===it.type && it.al-last.al<40*1609.34) return;
+      last = it;
+      sevRoute.push({type:it.type,ev:it.text||it.type,lat:it.lat,lng:it.lng,st:(stateAt(it.lat,it.lng)||''),desc:'',mi:Math.max(0,(it.al-a)/1609.34),col:WXC[it.color]});
+    });
+    sevRoute = sevRoute.slice(0,12);
+  }
   function sevRender(box,loading){
     box.innerHTML = '';
-    var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: 48 states + Alaska · '+sevAll.length+' alerts · nearest first';
-    if(!sevAll.length && !loading){ box.innerHTML = '<div class="it"><small>No severe weather alerts active right now.</small></div>'; return }
-    sevRows.forEach(function(r){
+    var hd = document.querySelector('#sevPop .note'); if(hd) hd.textContent = 'Severe weather now: 48 states + Alaska · '+sevAll.length+' alerts';
+    function head(t){ var h = document.createElement('div'); h.textContent = t; h.style.cssText = 'font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.5px;padding:8px 4px 4px'; box.appendChild(h); }
+    function row(r,color){
       var el = document.createElement('div'); el.className = 'it';
-      var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = SIGC[(r.type.split('.')[1]||'W')]||'#ff5a5f';
+      var b = document.createElement('b'); b.textContent = r.type+' · '+r.ev; b.style.color = color;
       var sm = document.createElement('small');
-      sm.textContent = (r.place||r.desc.split(';')[0]+(r.st ? ', '+r.st : ''))+(r.mi!=null ? ' · '+(r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi' : '');
+      sm.textContent = (r.place||((r.desc ? r.desc.split(';')[0] : '')+(r.st ? (r.desc ? ', ' : '')+r.st : '')))+(r.mi!=null ? ' · '+(r.mi<0.5 ? 'NOW' : (r.mi<10 ? r.mi.toFixed(1) : Math.round(r.mi))+' mi') : '');
       el.appendChild(b); el.appendChild(sm); box.appendChild(el);
-    });
+    }
+    if(routeMeta){
+      head('On your route · nearest first');
+      if(sevRoute.length) sevRoute.forEach(function(r){ row(r,r.col||'#ff5a5f') });
+      else { var n = document.createElement('div'); n.className = 'it'; n.innerHTML = '<small>'+(wxState==='ok' ? 'No driver alerts ahead on the route.' : 'Route weather is loading…')+'</small>'; box.appendChild(n); }
+      head('Nationwide · nearest first');
+    }
+    if(!sevAll.length && !loading){ var n2 = document.createElement('div'); n2.className = 'it'; n2.innerHTML = '<small>No severe weather alerts active right now.</small>'; box.appendChild(n2); return }
+    sevRows.forEach(function(r){ row(r,SIGC[(r.type.split('.')[1]||'W')]||'#ff5a5f') });
     if(loading){ var l = document.createElement('div'); l.className = 'it'; l.innerHTML = '<small>Loading…</small>'; box.appendChild(l); }
   }
   function sevGetCenter(x){
@@ -836,7 +887,7 @@
     var pop = document.getElementById('sevPop'), box = document.getElementById('sevList');
     if(pop.classList.contains('open')){ pop.classList.remove('open'); return }
     closePops(pop); pop.classList.add('full','open');
-    var my = ++sevSeq; sevRows = []; sevRender(box,true);
+    var my = ++sevSeq; sevRows = []; sevRouteList(); sevRender(box,true);
     sevLoad();
     setTimeout(function(){
       if(my!==sevSeq) return;
@@ -844,7 +895,7 @@
       var pick = sevAll.slice(0,15); sevRows = pick; sevRender(box,false); sevButton();
       // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
       var seq = Promise.resolve();
-      pick.forEach(function(x){
+      sevRoute.concat(pick).forEach(function(x){
         seq = seq.then(function(){
           if(my!==sevSeq || x.lat==null) return;
           return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
@@ -1160,7 +1211,7 @@
   if(homeFace==null) homeFace = HOME_FACE;
   function homeTxt(){
     if(!homeLoc || !homeWx) return RDASH;
-    return '<span style="display:contents;color:#ff9f1a">'+wxLine(homeWx,homeFace,wxCode(homeWx),'')+'</span>';
+    return '<span style="display:contents;color:#ff9f1a">'+wxLine(homeWx,homeFace,codeWith(homeWx,homeAl),'')+'</span>';
   }
   function loadHomeWx(){
     if(!homeLoc || homeBusy) return;
@@ -2081,12 +2132,9 @@
     return null;
   }
   function classifyAlert(ev){
-    if(/tornado/i.test(ev)) return {type:'TO.W',color:'red',flash:true,rank:100};
-    if(/hurricane|tropical storm|storm surge/i.test(ev)) return {type:'HU.W',color:'red',flash:true,rank:99};
-    if(/ice storm|freezing rain|freezing drizzle|freezing fog/i.test(ev)) return {type:'IS.W',color:'purple',flash:true,rank:91};
-    if(/blizzard|winter storm|heavy snow|snow squall/i.test(ev)) return {type:'WS.W',color:'red',flash:true,rank:86};
-    if(/severe thunderstorm/i.test(ev)) return {type:'SV.W',color:'red',flash:true,rank:71};
-    return null;
+    var rk = DRV[ev]; if(!rk) return null;
+    var c = vtecCode(ev) || ev, lv = c.split('.')[1];
+    return {type:c,color:/ice|freezing/i.test(ev) ? 'purple' : (lv==='W' ? 'red' : 'yellow'),flash:true,rank:rk};
   }
   function routeHeadingAt(al){
     var t = cum[cum.length-1];
