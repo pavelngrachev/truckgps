@@ -11,7 +11,7 @@
 <title>Truck GPS</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
-  :root{--bg:#14181c;--panel:#1d2329;--line:#323b44;--text:#eef2f5;--mute:#9aa7b2;--accent:#ffb000}
+  :root{--bg:#14181c;--panel:#1d2329;--line:#323b44;--text:#eef2f5;--mute:#9aa7b2;--accent:#ff9f1a}
   *{box-sizing:border-box}
   :root{--sb:env(safe-area-inset-bottom,0px)}
   @media (display-mode:standalone){:root{--sb:0px}}
@@ -143,7 +143,8 @@
   #info.route{flex-direction:column;align-items:flex-start;justify-content:center;padding:0 14px;font-size:19px;font-weight:500}
   #info.route .ln{display:flex;justify-content:flex-start;align-items:baseline;column-gap:.28em;line-height:1.04;height:1.04em;white-space:nowrap;letter-spacing:-.01em}
   #info.route .ln span{white-space:nowrap}
-  #info.route .ln span.eta{color:#4da3ff}
+  #info.route .ln span.eta{color:inherit}
+  #info.route .ln span.rt{margin-left:auto}
   #wsBtn.bad,#raBtn.bad{animation:blk 1s infinite}
   #info.route b{font-size:19px;font-weight:700;line-height:1.05;white-space:nowrap}
   #info.route small{font-size:12px;font-weight:600;color:var(--mute)}
@@ -662,7 +663,7 @@
     var ih = P.hpa!=null ? P.hpa*0.02953 : null, pc = ih==null ? '' : (ih<29.80 ? '#4da3ff' : (ih>30.20 ? '#ff5a5f' : ''));
     var w = {dir:P.dir,spd:P.spd,gust:P.gust};
     return '<span>'+tShort(P.tF)+'</span> <span>'+(P.dpF!=null ? 'DP'+Math.round(P.dpF)+'°' : 'DP--')+'</span> <span>'+(P.rh!=null ? Math.round(P.rh)+'%' : '--')+'</span> '
-      +'<span'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+' INHG</span> '
+      +'<span'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+'</span> '
       +(P.spd!=null ? '<span>'+fmtWind(w,heading)+'</span>' : '<span>--</span>')+' '+codeHtml+(loc ? ' <span>'+loc+'</span>' : '');
   }
   function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),wxCode(windInfo),'') : RDASH; }
@@ -761,11 +762,11 @@
   function showIdleBar(){
     info.className = 'route';
     info.style.display = 'flex';
-    info.innerHTML = '<div class="ln"><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
+    info.innerHTML = '<div class="ln"><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+RDASH+'</span><span class="rt">'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
       +'<div class="ln">'+curLine()+'</div>'
       +'<div class="ln">'+RDASH+'</div>'
-      +'<div class="ln">'+roadTxt()+'</div>'
-      +'<div class="ln">'+homeTxt()+'</div>';
+      +'<div class="ln">'+homeTxt()+'</div>'
+      +'<div class="ln">'+roadTxt()+'</div>';
     fitBar(); updateAcc();
     fitBar(); updateAcc();
   }
@@ -2302,11 +2303,11 @@
     info.className = 'route';
     info.style.display = 'flex';
     clearTimeout(infoTimer);
-    var html = '<div class="ln"><span>'+(mi<10 ? mi.toFixed(1) : Math.round(mi).toLocaleString('en-US'))+'</span><span>'+h+':'+(m<10?'0':'')+m+'</span><span class="eta">'+eta+(tz?' '+tz:'')+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
+    var html = '<div class="ln"><span>'+(mi<10 ? mi.toFixed(1) : Math.round(mi).toLocaleString('en-US'))+'</span><span>'+h+':'+(m<10?'0':'')+m+'</span><span class="eta">'+eta+(tz?' '+tz:'')+'</span><span class="rt">'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
       +'<div class="ln">'+curLine()+'</div>'
       +'<div class="ln">'+wxRouteLine()+'</div>'
-      +'<div class="ln">'+roadTxt()+'</div>'
-      +'<div class="ln">'+homeTxt()+'</div>';
+      +'<div class="ln">'+homeTxt()+'</div>'
+      +'<div class="ln">'+roadTxt()+'</div>';
     if(html!==lastBar){ info.innerHTML = html; lastBar = html; }
     fitBar(); updateAcc();
   }
