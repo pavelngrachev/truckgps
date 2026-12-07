@@ -168,6 +168,9 @@
   #info.route b{font-size:19px;font-weight:700;line-height:1.05;white-space:nowrap}
   #info.route small{font-size:12px;font-weight:600;color:var(--mute)}
   #turn{position:absolute;z-index:1000;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);height:calc(var(--bh,60px)*2 + 8px);background:var(--panel);border:2px solid var(--line);border-radius:var(--r,13px);display:flex;align-items:center;gap:14px;padding:0 14px;overflow:hidden}
+  .odo{display:inline-block;height:1em;line-height:1em;overflow:hidden;vertical-align:-0.2em;font-variant-numeric:tabular-nums}
+  .odoS{display:block;will-change:transform}
+  .odoS i{display:block;height:1em;line-height:1em;font-style:normal}
   #turn .tl{display:flex;flex-direction:column;align-items:center;min-width:104px}
   #turn .ar{font-size:54px;line-height:1;color:var(--accent);font-weight:400}
   #turn .d{font-size:30px;font-weight:500;margin-top:2px;white-space:nowrap}
@@ -942,7 +945,7 @@
     rb.style.cssText = 'flex:none;width:104px;padding:9px 0;text-align:center;font-size:15px;font-weight:700;border:0;border-radius:8px;background:var(--line);color:var(--text)';
     rb.onclick = function(){
       hereAlT = 0; homeAlT = 0; pollAlerts(); sevLoad();
-      if(routeMeta) loadRouteWx();
+      if(routeMeta){ loadRouteWx(); if(hereKey) jamFetch(); }
       sevRender(box,false);
       if(!routeMeta) setTimeout(function(){ if(document.getElementById('sevPop').classList.contains('open')) sevFill() },4000);
     };
@@ -1065,7 +1068,7 @@
     } else {
       // driving: the second arrow is on top: red = headwind side, blue = tailwind side (same rule as in the bottom window)
       var rel = (((abs-h)%360)+360)%360, k = Math.round(rel/45)%8;
-      R.style.transform = 'rotate('+unwrapA('r',rel)+'deg)';
+      R.style.transform = 'rotate('+unwrapA('r',k*45)+'deg)';
       R.style.color = (k===0 || k===1 || k===7) ? '#4da3ff' : '#ff5a5f'; R.style.zIndex = 2; W.style.zIndex = 1;
     }
   }
@@ -1270,7 +1273,7 @@
   }
   setInterval(loadCities,5000);
   // the city I am standing in right now (OSM place nodes are only city centres, so ask the geocoder)
-  var inCity = null, inCityPos = null, inCityT = 0, inCityBusy = false;
+  var inCity = null, inCityPos = null, inCityT = 0, inCityBusy = false, odoPrev = {}, lastBarS = '';
   function loadInCity(){
     if(!pos || inCityBusy) return;
     if(inCityPos && inCityPos.distanceTo(pos)<1500 && Date.now()-inCityT<600000) return;
@@ -1279,21 +1282,31 @@
     fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat='+here.lat.toFixed(4)+'&lon='+here.lng.toFixed(4))
       .then(function(r){ return r.json() }).then(function(j){
         var a = (j && j.address) || {}, nm = a.city||a.town||a.village||'', c = a['ISO3166-2-lvl4'];
-        inCity = nm ? {name:nm,st:c ? c.split('-')[1] : ''} : null; inCityPos = here; inCityBusy = false; refreshBar();
+        inCity = nm ? {name:nm,st:c ? c.split('-')[1] : '',lat:parseFloat(j.lat),lng:parseFloat(j.lon)} : null; inCityPos = here; inCityBusy = false; refreshBar();
       }).catch(function(){ inCityBusy = false; });
   }
   setInterval(loadInCity,5000);
   function cityTxt(){
-    if(inCity && inCityPos && pos && inCityPos.distanceTo(pos)<2500) return '<span class="ell"><span style="color:#ff5a5f">-</span> 0.0 '+inCity.name+(inCity.st ? ' '+inCity.st : '')+'</span>';
-    if(!pos || !cities.length) return '<span class="ell" style="color:#ff5a5f">--</span>';
-    var best = null, bd = 1e12;
-    cities.forEach(function(c){ var d = pos.distanceTo(L.latLng(c.lat,c.lng)); if(d<bd){ bd = d; best = c; } });
-    var mi = bd/1609.34, h = curHeading(); if(h==null) h = lastHeading;
-    // the arrow points at the nearest city in any direction: up = straight ahead, right = to my right (north is up when standing)
+    if(!pos) return '<span class="ell" style="color:#ff5a5f">--</span>';
+    var best = null, nm = '', st = '';
+    if(inCity && inCityPos && inCityPos.distanceTo(pos)<2500){
+      // I am inside a city: use its real centre (OSM place node with the same name, else the geocoder's point)
+      var cc = null;
+      cities.forEach(function(c){ if(c.name===inCity.name && (!cc || pos.distanceTo(L.latLng(c.lat,c.lng))<pos.distanceTo(L.latLng(cc.lat,cc.lng)))) cc = c; });
+      if(cc) best = {lat:cc.lat,lng:cc.lng};
+      else if(isFinite(inCity.lat) && isFinite(inCity.lng)) best = {lat:inCity.lat,lng:inCity.lng};
+      nm = inCity.name; st = inCity.st;
+    }
+    if(!best){
+      if(!cities.length) return '<span class="ell" style="color:#ff5a5f">--</span>';
+      var bd0 = 1e12; cities.forEach(function(c){ var d = pos.distanceTo(L.latLng(c.lat,c.lng)); if(d<bd0){ bd0 = d; best = c; } });
+      nm = best.name; st = stateAt(best.lat,best.lng) || '';
+    }
+    var bd = pos.distanceTo(L.latLng(best.lat,best.lng)), mi = bd/1609.34, h = curHeading(); if(h==null) h = lastHeading;
+    // the arrow points at the city centre in any direction: up = straight ahead, right = to my right (north is up when standing)
     var b = bearingBetween(pos,L.latLng(best.lat,best.lng)), rot = Math.round(((b-(h==null ? 0 : h))%360+360)%360);
     var arrow = '<span class="wa" style="display:inline-block;transform:rotate('+rot+'deg)">↑</span>';
-    var st = stateAt(best.lat,best.lng);
-    return '<span class="ell">'+arrow+' '+(mi<10 ? mi.toFixed(1) : Math.round(mi))+' '+best.name+(st ? ' '+st : '')+'</span>';
+    return '<span class="ell">'+arrow+' '+(mi<100 ? odoHtml('c',nm+'|'+st,mi) : Math.round(mi))+' '+nm+(st ? ' '+st : '')+'</span>';
   }
   function tollTxt(){
     if(!routeMeta || !cum.length) return '<span class="rt" style="color:#ff5a5f">--</span>';
@@ -1446,6 +1459,7 @@
   };
 
   // --- speed limit (OpenStreetMap maxspeed, loaded around your position) ---
+  var limSegs = [];
   var slWays = null, slCenter = null, slBusy = false, slRetry = 0, curLimit = null, slFailed = false, slLast = 0;
   function overpass(q){
     var hosts=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
@@ -1486,9 +1500,16 @@
     }).catch(function(){ slBusy = false; slFailed = true; slRetry = Date.now()+30000; });
   }
   function updateLimit(mph){
-    loadLimits();
-    var lim = null;
-    if(slWays && pos){
+    var lim = null, fromRoute = false;
+    // on the route: the speed limit comes with the HERE route itself (no extra requests)
+    if(routeMeta && limSegs.length && pos && cum.length){
+      var sn = snap(pos.lat,pos.lng);
+      if(sn.off<60){
+        for(var q=0;q<limSegs.length;q++){ var sg = limSegs[q]; if(sn.along>=sg.a-5 && sn.along<=sg.b+5){ lim = sg.mph; fromRoute = true; break } if(sg.a>sn.along+5) break; }
+      }
+    }
+    if(!fromRoute) loadLimits();
+    if(!fromRoute && slWays && pos){
       var kx = 111320*Math.cos(pos.lat*Math.PI/180), ky = 111320, best = 30;
       slWays.forEach(function(w){
         if(pos.lat<w.minLa-0.0004 || pos.lat>w.maxLa+0.0004 || pos.lng<w.minLo-0.0005 || pos.lng>w.maxLo+0.0005) return;
@@ -1793,7 +1814,7 @@
     tx.textContent = txt;
     traBtn.classList.toggle('jam', jam);
   }
-  setInterval(function(){ if(routeMeta && hereKey) jamFetch() },480000);
+  setInterval(function(){ if(routeMeta && hereKey) jamFetch() },900000);
 
   // --- average speed for ETA ---
   var avgSpeed = 55;
@@ -1946,7 +1967,7 @@
   }
   function fetchRouteHere(a,b,extra,all){
     var u = 'https://router.hereapi.com/v8/routes?transportMode=truck&origin='+a.lat+','+a.lng+'&destination='+b.lat+','+b.lng
-      +'&return=polyline,summary,actions,instructions,tolls&spans=tollSystems&currency=USD&lang=en-US&units=imperial'
+      +'&return=polyline,summary,actions,instructions,tolls&spans=tollSystems,maxSpeed&currency=USD&lang=en-US&units=imperial'
       +'&vehicle[height]=411&vehicle[width]=259&vehicle[length]=2130&vehicle[grossWeight]=36287'
       +'&vehicle[weightPerAxle]=7711&vehicle[axleCount]=5&vehicle[trailerCount]=1&vehicle[type]=tractor'
       +(hazmat ? '&vehicle[shippedHazardousGoods]=explosive' : '')
@@ -1964,7 +1985,7 @@
   }
   function hereParse(rt){
     {
-      var coords=[], steps=[], dist=0, dur=0, warn=false, tollRaw=[];
+      var coords=[], steps=[], dist=0, dur=0, warn=false, tollRaw=[], limRaw=[];
       rt.sections.forEach(function(sec){
         var pts = decodeFlex(sec.polyline), base0 = coords.length;
         try{
@@ -1975,6 +1996,9 @@
             if(best!=null) price[tl.tollSystemRef] = (price[tl.tollSystemRef]||0)+best;
           });
           var sp = sec.spans||[];
+          sp.forEach(function(x,i){
+            if(typeof x.maxSpeed==='number'){ var e2 = (sp[i+1] ? sp[i+1].offset : pts.length-1); limRaw.push({a:base0+x.offset,b:base0+e2,mph:Math.round(x.maxSpeed*2.23694)}); }
+          });
           sp.forEach(function(x,i){
             if(!x.tollSystems || !x.tollSystems.length) return;
             var tot = 0, ok = false;
@@ -1991,7 +2015,7 @@
         });
         (sec.notices||[]).forEach(function(n){ if(n.code==='violatedVehicleRestriction') warn=true; });
       });
-      return {geometry:{coordinates:coords},distance:dist,duration:dur,legs:[{steps:steps}],warn:warn,tollRaw:tollRaw};
+      return {geometry:{coordinates:coords},distance:dist,duration:dur,legs:[{steps:steps}],warn:warn,tollRaw:tollRaw,limRaw:limRaw};
     }
   }
   // --- detour around a jam: HERE alternatives + shortest, drawn in red, tap one to switch ---
@@ -2291,6 +2315,27 @@
     if(m.dest) t += ' toward '+m.dest;
     return t;
   }
+  // odometer: the tenths digit rolls continuously, old digit goes down, new one comes from the top
+  function odoHtml(key,id,v){
+    var u = v*10, I = Math.floor(u/10), x1 = u-10*I, now = Date.now(), pv = odoPrev[key], x0 = x1, dur = 2;
+    if(pv && pv.id===id && Math.abs(u-pv.u)<=15){ x0 = pv.u-10*I; dur = Math.max(0.3,Math.min(3,(now-pv.t)/1000)); }
+    x0 = Math.max(-1,Math.min(10,x0)); odoPrev[key] = {id:id,u:u,t:now};
+    var d = '', j; for(j=0;j<12;j++) d += '<i>'+(((j-1)%10+10)%10)+'</i>';
+    return I+'.<span class="odo" data-a="'+x0.toFixed(3)+'" data-b="'+x1.toFixed(3)+'" data-d="'+dur.toFixed(2)+'"><span class="odoS">'+d+'</span></span>';
+  }
+  function odoRun(root){
+    var list = root.querySelectorAll('.odo');
+    [].forEach.call(list,function(o){
+      var S = o.firstChild, a = +o.getAttribute('data-a'), b = +o.getAttribute('data-b'), d = o.getAttribute('data-d');
+      S.style.transition = 'none'; S.style.transform = 'translateY('+(-(a+1))+'em)';
+      void S.offsetHeight;
+      S.style.transition = 'transform '+d+'s linear'; S.style.transform = 'translateY('+(-(b+1))+'em)';
+    });
+  }
+  function fmtDistOdo(m){
+    if(m*3.28084 < 1000){ delete odoPrev.t; return fmtDist(m); }
+    return odoHtml('t','t',m/1609.34)+' mi';
+  }
   function fmtDist(m){
     var ft = m*3.28084;
     if(ft < 1000) return Math.max(0,Math.round(ft/50)*50)+' ft';
@@ -2313,8 +2358,9 @@
     var a = pos ? snap(pos.lat,pos.lng).along : 0, next = null;
     for(var i=0;i<mans.length;i++){ if(mans[i].type!=='depart' && mans[i].along > a+15){ next=mans[i]; break } }
     if(!next) next = mans[mans.length-1];
-    turnEl.innerHTML = '<div class="tl"><div class="ar">'+arrowFor(next)+'</div><div class="d">'+fmtDist(Math.max(0,next.along-a))+'</div></div><div class="t">'+cap(textFor(next).replace(/</g,'&lt;'))+'</div>';
+    turnEl.innerHTML = '<div class="tl"><div class="ar">'+arrowFor(next)+'</div><div class="d">'+fmtDistOdo(Math.max(0,next.along-a))+'</div></div><div class="t">'+cap(textFor(next).replace(/</g,'&lt;'))+'</div>';
     turnEl.style.display = 'flex';
+    odoRun(turnEl);
     fitTurn();
   }
 
@@ -2713,11 +2759,11 @@
     }).filter(Boolean);
   }
   // HERE places: weigh stations (400-4200-0048) and rest areas (400-4300-xxxx) along the next 150 miles
-  function hereAlong(){
-    var a0 = (pos && cum.length) ? snap(pos.lat,pos.lng).along : 0, total = cum[cum.length-1], jobs = [];
+  function hereStrip(a0,a1){
+    var total = cum[cum.length-1], jobs = [];
     var cats = '400-4200-0048,400-4300-0000,400-4300-0199,400-4300-0200,400-4300-0201,400-4300-0202';
-    for(var d=0; d<=150*1609.34 && a0+d<=total; d+=12*1609.34){
-      var ll = pointAt(a0+d);
+    for(var d=a0; d<=a1 && d<=total; d+=12*1609.34){
+      var ll = pointAt(d);
       jobs.push(hereBrowse(ll.lat,ll.lng,10000,cats));
     }
     return Promise.all(jobs).then(function(all){
@@ -2739,28 +2785,33 @@
       return out;
     });
   }
+  // weigh stations / rest areas: the first 150 miles are loaded when the route is built,
+  // after that only the new strip ahead is added every ~10 miles driven (1-2 requests instead of 13)
+  var stCov = 0, stTickBusy = false;
   function loadStations(){
-    var mySeq=++wsSeq;
-    var minLa=90,maxLa=-90,minLo=180,maxLo=-180;
-    routePts.forEach(function(p){ if(p.lat<minLa)minLa=p.lat; if(p.lat>maxLa)maxLa=p.lat; if(p.lng<minLo)minLo=p.lng; if(p.lng>maxLo)maxLo=p.lng; });
-    var cached = true;   // OpenStreetMap is no longer used for stations
-    var hereFresh = !!hereKey && (Date.now()-hereAt>60000 || !hereRaw.length);
-    if(cached && !hereFresh){ computeStations(); wsState='ok'; updateWs(); return; }
-    var m=0.15, box=[minLa-m,minLo-m,maxLa+m,maxLo+m], bb=box.join(',');
-    var q='[out:json][timeout:25];(node["highway"="rest_area"]('+bb+');way["highway"="rest_area"]('+bb+'););out center;';
-    if(stRaw.length){ computeStations(); wsState='ok'; updateWs(); } else { wsState='loading'; updateWs(); }
-    var osmP = cached ? Promise.resolve(null) : ovp(q).then(parseOsmStations).catch(function(){ return null });
-    var hereP = hereFresh ? hereAlong().catch(function(){ return null }) : Promise.resolve(null);
-    Promise.all([osmP,hereP]).then(function(res){
+    var mySeq = ++wsSeq; hereRaw = []; stRaw = []; stCov = 0; stTickBusy = false;
+    if(!hereKey || !cum.length){ computeStations(); wsState = 'ok'; updateWs(); return }
+    wsState = 'loading'; updateWs();
+    var total = cum[cum.length-1], a0 = pos ? snap(pos.lat,pos.lng).along : 0, to = Math.min(total,a0+150*1609.34);
+    hereStrip(a0,to).then(function(out){
       if(mySeq!==wsSeq) return;
-      if(res[0]){ osmRaw = res[0]; stBox = box; }
-      if(res[1]){ hereRaw = res[1]; hereAt = Date.now(); }
-      stRaw = hereRaw;   // weigh stations and rest areas: HERE only
-      if(hereFresh && !res[1] && !stRaw.length){ wsState='error'; updateWs(); return; }
-      computeStations(); wsState='ok'; updateWs();
-    });
+      hereRaw = out; stRaw = hereRaw; stCov = to; hereAt = Date.now();
+      computeStations(); wsState = 'ok'; updateWs();
+    }).catch(function(){ if(mySeq!==wsSeq) return; wsState = 'error'; updateWs(); });
   }
-  setInterval(function(){ if(routeMeta && hereKey) loadStations(); }, 1200000);
+  function stationsTick(){
+    if(!routeMeta || !hereKey || !cum.length || stTickBusy || wsState!=='ok') return;
+    var total = cum[cum.length-1], a0 = pos ? snap(pos.lat,pos.lng).along : 0, need = Math.min(total,a0+150*1609.34);
+    if(need-stCov < 10*1609.34) return;
+    stTickBusy = true; var my = wsSeq, from = stCov;
+    hereStrip(from,need).then(function(out){
+      if(my!==wsSeq) return;
+      var seen = {}; hereRaw.forEach(function(x){ seen[x.id] = 1 });
+      out.forEach(function(x){ if(!seen[x.id]){ hereRaw.push(x); seen[x.id] = 1; } });
+      stCov = need; stRaw = hereRaw; computeStations(); updateWs();
+    }).catch(function(){}).then(function(){ stTickBusy = false; });
+  }
+  setInterval(stationsTick,15000);
 
   // --- sound alert (needs one tap on the page first to unlock on iPhone) ---
   var actx=null, unlocked=false;
@@ -2802,6 +2853,7 @@
     routeMeta = {dist:route.distance,dur:route.duration};
     prepRoute(); prepMans(route); drawPins(); lastTrimI = -1; trimRoute(true); loadStations(); loadRouteWx(); loadDestTemp();
     jamData = []; jamUpdate(); jamFetch();
+    limSegs = (route.limRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,mph:t.mph}; });
     tollSegs = (route.tollRaw||[]).map(function(t){ return {a:cum[Math.min(t.a,cum.length-1)]||0,b:cum[Math.min(t.b,cum.length-1)]||0,usd:t.usd}; });
     if(fit && !headingUp){ zoutPend = true; zoutPaint(); follow=false; recenter.classList.add('show'); programmatic=true; skipSave=true; map.fitBounds(routeLine.getBounds(),visPad(70)); setTimeout(function(){programmatic=false},800); setTimeout(function(){skipSave=false},1500) }
     updateRouteInfo(null,true);
@@ -2837,7 +2889,13 @@
       +'<div class="ln">'+wxRouteLine()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>'
       +'<div class="ln">'+roadTxt()+'</div>';
-    if(html!==lastBar){ info.innerHTML = html; lastBar = html; }
+    var hs = html.replace(/ data-[abd]="[^"]*"/g,'');
+    if(lastBar!==null && hs===lastBarS && info.querySelectorAll('.odo').length){
+      // only the rolling digits changed: update them in place so the flashing parts do not restart
+      var mm = html.match(/<span class="odo" data-a="[^"]*" data-b="[^"]*" data-d="[^"]*">/g)||[], os = info.querySelectorAll('.odo');
+      [].forEach.call(os,function(o,i){ var t = mm[i]; if(!t) return; var q = /data-a="([^"]*)" data-b="([^"]*)" data-d="([^"]*)"/.exec(t); o.setAttribute('data-a',q[1]); o.setAttribute('data-b',q[2]); o.setAttribute('data-d',q[3]); });
+      lastBar = html; odoRun(info);
+    } else if(html!==lastBar){ info.innerHTML = html; lastBar = html; lastBarS = hs; odoRun(info); }
     fitBar(); updateAcc();
   }
 
@@ -3052,7 +3110,7 @@
   document.getElementById('clear').onclick = function(){
     if(routeLine) map.removeLayer(routeLine);
     if(destMarker) map.removeLayer(destMarker);
-    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];jamData=[];jamSeq++;detClear();zoutPend=false;zoutPaint();
+    routeLine=null;destMarker=null;dest=null;routeMeta=null;routePts=[];tollSegs=[];limSegs=[];jamData=[];jamSeq++;detClear();zoutPend=false;zoutPaint();
     stations=[]; rests=[]; setWs('W--',null); setRa('R--');
     mans=[]; if(turnPins){ map.removeLayer(turnPins); turnPins=null } pinList=[]; updateTurn(); wxItems=[]; wxState='none'; wxWindWorst=null; wxWinds=[]; destTempF=null; destTz=null;
     setInfo('Route cleared');
