@@ -610,8 +610,7 @@
     function p2(n){ n=Math.round(n); return (n<10?'0':'')+n; }
     var gs = w.gust!=null ? p2(w.gust) : '--', strong = ((w.gust!=null ? w.gust : w.spd) >= 30);
     if(strong) gs = '<span class="flash" style="color:#ff5a5f">'+gs+'</span>';
-    var dd = Math.round(w.dir/10)*10; if(dd===0) dd = 360;
-    var t = '<span style="color:#4da3ff">'+String(dd).padStart(3,'0')+'</span>'+p2(w.spd)+'G'+gs;
+    var t = p2(w.spd)+'G'+gs;
     var intro = Date.now() < arrowIntroUntil;
     function ar(g){ return intro ? '<span class="wa wi" style="animation-delay:-'+((Date.now()-arrowIntroStart)/1000).toFixed(2)+'s">↙</span>' : '<span class="wa">'+g+'</span>'; }
     t += ar(AR[Math.round(((w.dir+180)%360)/45)%8]);
@@ -638,8 +637,8 @@
     }
     return '';
   }
-  function routeWindTxt(){
-    if(!routeMeta) return RDASH;
+  function routeWindBest(){
+    if(!routeMeta) return null;
     var a = pos ? snap(pos.lat,pos.lng).along : 0, best = null;
     function val(w){ return w.gust!=null ? w.gust : w.spd; }
     if(windInfo) best = {w:windInfo,h:curHeading(),mi:0,lat:pos?pos.lat:null,lng:pos?pos.lng:null};
@@ -647,19 +646,55 @@
       if(w.al < a-1500) return;
       if(!best || val(w)>val(best.w)) best = {w:w,h:w.hd,mi:Math.max(0,(w.al-a)/1609.34),lat:w.lat,lng:w.lng};
     });
-    if(!best) return RDASH;
-    var st = best.lat!=null ? stateAt(best.lat,best.lng) : '';
-    return fmtWind(best.w,best.h)+' '+(best.mi<10 ? (Math.round(best.mi*10)/10).toString() : Math.round(best.mi))+(st ? ' '+st : '');
+    return best;
+  }
+  function locTxt(mi,lat,lng){
+    var st = lat!=null ? stateAt(lat,lng) : '';
+    return (mi<0.5 ? 'NOW' : (mi<10 ? (Math.round(mi*10)/10).toString() : Math.round(mi)))+(st ? ' '+st : '');
+  }
+  function wxCode(o){
+    var r = classifyFc((o.tF-32)/1.8,o.precip||0,o.code);
+    return r ? '<span class="'+(r.flash?'flash':'')+'" style="color:'+WXC[r.color]+'">'+r.type+'</span>' : '<span>CL</span>';
+  }
+  // one weather line: temp DP humidity pressure wind code [miles state]
+  function wxLine(P,heading,codeHtml,loc){
+    if(!P || P.tF==null) return RDASH;
+    var ih = P.hpa!=null ? P.hpa*0.02953 : null, pc = ih==null ? '' : (ih<29.80 ? '#4da3ff' : (ih>30.20 ? '#ff5a5f' : ''));
+    var w = {dir:P.dir,spd:P.spd,gust:P.gust};
+    return '<span>'+tShort(P.tF)+'</span> <span>'+(P.dpF!=null ? 'DP'+Math.round(P.dpF)+'°' : 'DP--')+'</span> <span>'+(P.rh!=null ? Math.round(P.rh)+'%' : '--')+'</span> '
+      +'<span'+(pc ? ' style="color:'+pc+'"' : '')+'>'+(ih==null ? '--' : ih.toFixed(2))+' INHG</span> '
+      +(P.spd!=null ? '<span>'+fmtWind(w,heading)+'</span>' : '<span>--</span>')+' '+codeHtml+(loc ? ' <span>'+loc+'</span>' : '');
+  }
+  function curLine(){ return windInfo ? wxLine(windInfo,curHeading(),wxCode(windInfo),'') : RDASH; }
+  // worst weather ahead on the route
+  function routeLine(){
+    if(!routeMeta) return RDASH;
+    var wb = routeWindBest(), a = pos ? snap(pos.lat,pos.lng).along : 0, best = null;
+    wxItems.forEach(function(it){
+      if(it.al < a-1500) return;
+      if(!best || it.rank>best.rank || (it.rank===best.rank && it.al<best.al)) best = it;
+    });
+    if(!wb) return RDASH;
+    var P = wb.w, code = '<span>CL</span>', loc = locTxt(wb.mi,wb.lat,wb.lng);
+    if(best){
+      var near = null, nd = 1e18;
+      wxWinds.forEach(function(w){ var d = Math.abs(w.al-best.al); if(d<nd){ nd = d; near = w; } });
+      if(near) P = near;
+      code = '<span class="'+(best.flash?'flash':'')+'" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
+      loc = locTxt(Math.max(0,(best.al-a)/1609.34),best.lat,best.lng);
+    }
+    var o = {tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:wb.w.dir,spd:wb.w.spd,gust:wb.w.gust};
+    return wxLine(o,wb.h,code,loc);
   }
   function loadWind(){
     if(!pos || windBusy) return;
     if(windPos && Date.now()-windT<300000 && windPos.distanceTo(pos)<15000) return;
     windBusy = true;
-    var u = 'https://api.open-meteo.com/v1/forecast?latitude='+pos.lat.toFixed(3)+'&longitude='+pos.lng.toFixed(3)+'&current=temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=mph&temperature_unit=fahrenheit';
+    var u = 'https://api.open-meteo.com/v1/forecast?latitude='+pos.lat.toFixed(3)+'&longitude='+pos.lng.toFixed(3)+'&current=temperature_2m,dew_point_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=mph&temperature_unit=fahrenheit';
     fetch(u).then(function(r){ return r.json() }).then(function(d){
       var c = d.current;
       if(c && c.wind_speed_10m!=null && c.wind_direction_10m!=null){
-        windInfo = {dir:c.wind_direction_10m,spd:c.wind_speed_10m,gust:c.wind_gusts_10m,press:c.pressure_msl,temp:c.temperature_2m,dp:c.dew_point_2m,rh:c.relative_humidity_2m};
+        windInfo = {dir:c.wind_direction_10m,spd:c.wind_speed_10m,gust:c.wind_gusts_10m,press:c.pressure_msl,temp:c.temperature_2m,dp:c.dew_point_2m,rh:c.relative_humidity_2m,tF:c.temperature_2m,dpF:c.dew_point_2m,hpa:c.pressure_msl,precip:c.precipitation,code:c.weather_code};
         windT = Date.now(); windPos = pos; refreshBar();
       }
       windBusy = false;
@@ -727,8 +762,8 @@
     info.className = 'route';
     info.style.display = 'flex';
     info.innerHTML = '<div class="ln"><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+RDASH+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
-      +'<div class="ln"><span>'+RDASH+'</span><span style="color:'+pressColor()+'">'+pressTxt()+'</span></div>'
-      +'<div class="ln"><span>'+ctShort()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+windTxt()+'</span></div>'
+      +'<div class="ln">'+curLine()+'</div>'
+      +'<div class="ln">'+RDASH+'</div>'
       +'<div class="ln">'+roadTxt()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>';
     fitBar(); updateAcc();
@@ -912,20 +947,16 @@
   if(homeFace==null) homeFace = HOME_FACE;
   function homeTxt(){
     if(!homeLoc || !homeWx) return RDASH;
-    var t = tempSpan(Math.round(homeWx.temp)), r = classifyFc((homeWx.temp-32)/1.8,homeWx.precip||0,homeWx.code);
-    var wx = r ? ' <span class="'+(r.flash?'flash':'')+'" style="color:'+WXC[r.color]+'">'+r.type+'</span>' : ' CL';
-    var ih = homeWx.press!=null ? homeWx.press*0.02953 : null, pc = ih==null ? '' : (ih<29.80 ? '#4da3ff' : (ih>30.20 ? '#ff5a5f' : ''));
-    var pr = ih==null ? RDASH : '<span'+(pc ? ' style="color:'+pc+'"' : '')+'>'+ih.toFixed(2)+' INHG</span>';
-    return '<span style="color:#ff9f1a">'+t+' '+fmtWind(homeWx,homeFace)+' '+pr+wx+'</span>';
+    return '<span style="color:#ff9f1a">'+wxLine(homeWx,homeFace,wxCode(homeWx),'')+'</span>';
   }
   function loadHomeWx(){
     if(!homeLoc || homeBusy) return;
     homeBusy = true; setTimeout(function(){ homeBusy = false; }, 15000);
-    fetch('https://api.open-meteo.com/v1/forecast?latitude='+homeLoc.lat.toFixed(4)+'&longitude='+homeLoc.lng.toFixed(4)+'&current=temperature_2m,pressure_msl,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&temperature_unit=fahrenheit')
+    fetch('https://api.open-meteo.com/v1/forecast?latitude='+homeLoc.lat.toFixed(4)+'&longitude='+homeLoc.lng.toFixed(4)+'&current=temperature_2m,dew_point_2m,relative_humidity_2m,pressure_msl,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&temperature_unit=fahrenheit')
       .then(function(r){ return r.json() }).then(function(d){
         var c = d.current;
         if(c && c.temperature_2m!=null && c.wind_direction_10m!=null){
-          homeWx = {temp:c.temperature_2m,dir:c.wind_direction_10m,spd:c.wind_speed_10m,gust:c.wind_gusts_10m,precip:c.precipitation,code:c.weather_code,press:c.pressure_msl};
+          homeWx = {temp:c.temperature_2m,dir:c.wind_direction_10m,spd:c.wind_speed_10m,gust:c.wind_gusts_10m,precip:c.precipitation,code:c.weather_code,press:c.pressure_msl,tF:c.temperature_2m,dpF:c.dew_point_2m,rh:c.relative_humidity_2m,hpa:c.pressure_msl};
           lastBar = null; refreshBar();
         }
         homeBusy = false;
@@ -1856,7 +1887,7 @@
     if(!pts.length){ wxItems=[]; wxState='ok'; return }
     var u = 'https://api.open-meteo.com/v1/forecast?latitude='+pts.map(function(p){return p.lat.toFixed(3)}).join(',')
       +'&longitude='+pts.map(function(p){return p.lng.toFixed(3)}).join(',')
-      +'&hourly=temperature_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&timeformat=unixtime&timezone=GMT&forecast_days=8';
+      +'&hourly=temperature_2m,dew_point_2m,relative_humidity_2m,pressure_msl,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=mph&timeformat=unixtime&timezone=GMT&forecast_days=8';
     var fc = fetch(u).then(function(r){return r.json()}).catch(function(){return null});
     var alertPts = pts.filter(function(p,i){return i%2===0}).slice(0,8);
     var al = Promise.all(alertPts.map(function(p){
@@ -1875,7 +1906,7 @@
           var r = classifyFc(H.temperature_2m[best],H.precipitation[best],H.weather_code[best]);
           if(r){ r.al=p.al; r.eta=p.eta; r.lat=p.lat; r.lng=p.lng; items.push(r); }
           if(H.wind_speed_10m && H.wind_direction_10m && H.wind_direction_10m[best]!=null){
-            winds.push({dir:H.wind_direction_10m[best],spd:H.wind_speed_10m[best],gust:H.wind_gusts_10m ? H.wind_gusts_10m[best] : null,hd:p.hd,al:p.al,lat:p.lat,lng:p.lng});
+            winds.push({tF:H.temperature_2m[best]*1.8+32,dpF:H.dew_point_2m ? H.dew_point_2m[best]*1.8+32 : null,rh:H.relative_humidity_2m ? H.relative_humidity_2m[best] : null,hpa:H.pressure_msl ? H.pressure_msl[best] : null,dir:H.wind_direction_10m[best],spd:H.wind_speed_10m[best],gust:H.wind_gusts_10m ? H.wind_gusts_10m[best] : null,hd:p.hd,al:p.al,lat:p.lat,lng:p.lng});
           }
         });
       }
@@ -2272,8 +2303,8 @@
     info.style.display = 'flex';
     clearTimeout(infoTimer);
     var html = '<div class="ln"><span>'+(mi<10 ? mi.toFixed(1) : Math.round(mi).toLocaleString('en-US'))+'</span><span>'+h+':'+(m<10?'0':'')+m+'</span><span class="eta">'+eta+(tz?' '+tz:'')+'</span><span>'+elevTxt()+'</span><span id="accTxt"></span><span>FT</span></div>'
-      +'<div class="ln"><span>'+destTxt()+'</span><span style="color:'+pressColor()+'">'+pressTxt()+'</span></div>'
-      +'<div class="ln"><span>'+ctShort()+'</span><span>'+dpTxt()+'</span><span>'+rhTxt()+'</span><span>'+routeWindTxt()+'</span>'+(wxSpan()||RDASH)+'</div>'
+      +'<div class="ln">'+curLine()+'</div>'
+      +'<div class="ln">'+routeLine()+'</div>'
       +'<div class="ln">'+roadTxt()+'</div>'
       +'<div class="ln">'+homeTxt()+'</div>';
     if(html!==lastBar){ info.innerHTML = html; lastBar = html; }
