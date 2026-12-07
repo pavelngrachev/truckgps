@@ -187,6 +187,12 @@
   @keyframes blk{0%,49.99%{opacity:1}50%,100%{opacity:0}}
   .flash{animation:blk 1s infinite}
   .wa{display:inline-block}
+  .wnd{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;transition:transform 1.2s ease-in-out,opacity .5s;pointer-events:none}
+  .wnd>span{display:block;width:100%;height:100%}
+  #wndW svg{stroke-width:3.6}
+  #wndR svg{stroke-width:3}
+  .wnd svg{width:100%;height:100%}
+  #wndRi.sweep{animation:sweepWA 4.8s ease-in-out}
   .wa.wi{color:#fff !important;animation:sweepWA 4.8s ease-in-out}
   @keyframes sweepWA{0%,100%{transform:rotate(0deg)}50%{transform:rotate(270deg)}}
   #setPop,#infoPop{overflow-y:auto}
@@ -361,7 +367,8 @@
   specsL[2]={id:'zoutBtn',key:'e10',html:'<span id="scaleTxt">1</span>',label:'Zoom out (shows the scale)'};
   specsL[3]={id:'cmpBtn',key:'e11',html:'<span id="cmpTxt"><span style="color:#ff5a5f">N--</span></span>',label:'Heading / map rotation'};
   specsL[n-2]={id:'limBtn',key:'e13',cls:'lim',html:'<span id="limTxt" style="color:#e5484d">--</span>',label:'Speed limit'};
-  specsL[4]={empty:true,text:'',key:'e12'};
+  var AW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V21M12 3L5 10M12 3L19 10"/></svg>';
+  specsL[4]={id:'windBtn',key:'e12',html:'<span class="wnd" id="wndW" style="color:#fff"><span>'+AW+'</span></span><span class="wnd" id="wndR" style="color:#ff5a5f"><span id="wndRi">'+AW+'</span></span>',label:'Wind: white = wind now, red = against the truck'};
   specsL[n-1]={id:'setBtn',hide:true,skey:'xset',key:'menu',html:'SET',label:'Settings'};
   specsR[n-1]={id:'traBtn',key:'e14',html:'<span id="traTxt">TRA</span>',label:'Traffic on map'};
 
@@ -390,7 +397,7 @@
   var plan={R:def.R.slice(),L:def.L.slice()};
   // default order = the arrangement from the user's screenshot (used when nothing is saved on this phone/browser)
   var pref={
-    L:['e6','xmap','xinf','xset','xmy','e12','e13'],
+    L:['e6','e12','xmap','xinf','xset','xmy','e13'],
     R:['wxBtn','e14','e4','e5','e11','e9','e10']
   };
   if(pref.R.length===n && pref.L.length===n && pref.R.concat(pref.L).every(function(k){return btns[k]})) plan=pref;
@@ -573,6 +580,7 @@
   var arrowIntroUntil = 0, arrowIntroStart = 0;
   function arrowIntro(){
     arrowIntroStart = Date.now(); arrowIntroUntil = arrowIntroStart+4850;
+    var ri = document.getElementById('wndRi'); if(ri){ ri.classList.remove('sweep'); void ri.getBoundingClientRect(); ri.classList.add('sweep'); setTimeout(function(){ ri.classList.remove('sweep') },4900); }
     lastBar = null; try{ refreshBar(); }catch(e){}
     setTimeout(function(){ lastBar = null; try{ refreshBar(); }catch(e){} }, 4900);
   }
@@ -716,6 +724,21 @@
     if(!gpsLost && Date.now()-lastFixT>25000) gpsLost = true;
     updateAcc();
   }, 2000);
+  var wAng = {w:0,r:0}, wHas = {w:false,r:false};
+  function unwrapA(k,t){
+    if(!wHas[k]){ wHas[k] = true; wAng[k] = t; return t }
+    wAng[k] += ((t-wAng[k]+540)%360)-180; return wAng[k];
+  }
+  function updWindBtn(){
+    var W = document.getElementById('wndW'), R = document.getElementById('wndR');
+    if(!W || !R) return;
+    if(!windInfo){ W.style.opacity = R.style.opacity = '.25'; return }
+    var abs = (windInfo.dir+180)%360, h = curHeading();
+    W.style.opacity = '1'; W.style.transform = 'rotate('+unwrapA('w',abs)+'deg)';
+    if(h==null){ R.style.opacity = '.25'; }
+    else { R.style.opacity = '1'; R.style.transform = 'rotate('+unwrapA('r',(((abs-h)%360)+360)%360)+'deg)'; }
+  }
+  setInterval(updWindBtn,500);
   function pressTxt(){ return (windInfo && windInfo.press!=null) ? (windInfo.press*0.02953).toFixed(2)+' INHG' : RDASH; }
   var destTempF = null, destSeq = 0;
   function tempSpan(v){ return v<=32 ? '<span class="flash" style="color:#ff5a5f">'+v+'</span>°F' : v+'°F'; }
@@ -2107,7 +2130,7 @@
   function setWs(text,d,warn){
     if(!wsBtn) return;
     var tx = document.getElementById('wsTxt');
-    if(text==='WNO'){ tx.textContent = 'WNO'; tx.style.color = ''; wsBtn.classList.remove('on','bad'); return }
+    if(text==='WNO'){ tx.innerHTML = 'W<span style="color:#3ddc84">NO</span>'; tx.style.color = ''; wsBtn.classList.remove('on','bad'); return }
     if(d==null) tx.innerHTML = 'W<span style="color:#ff5a5f">--</span>';
     else { tx.textContent = text; tx.style.color = ''; }
     wsBtn.classList.remove('on');
@@ -2116,6 +2139,7 @@
   function setRa(text,d,warn){
     if(!raBtn) return;
     var tx = document.getElementById('raTxt');
+    if(text==='RNO'){ tx.innerHTML = '<span style="color:#ff5a5f">RNO</span>'; tx.style.color = ''; raBtn.classList.remove('bad'); return }
     if(d==null) tx.innerHTML = 'R<span style="color:#ff5a5f">--</span>';
     else { tx.textContent = text; tx.style.color = ''; }
     raBtn.classList.toggle('bad', d!=null && d<=10);
@@ -2126,7 +2150,7 @@
     if(wsState==='error'){ setRa('R??',null,true); raInfo='Could not load rest areas'; return }
     var a = pos ? snap(pos.lat,pos.lng).along : 0, next=null;
     for(var i=0;i<rests.length;i++){ if(rests[i].turn > a-60){ next=rests[i]; break } }
-    if(!next){ setRa('R--',null,true); raInfo='No rest area found ahead on this route'; return }
+    if(!next){ setRa('RNO',null); raInfo='No rest area found ahead on this route'; return }
     var d=Math.max(0,(next.turn-a)/1609.34);
     setRa(d>=99.5 ? 'R+' : 'R'+(d<10 ? d.toFixed(1) : Math.round(d)), d);
     raInfo='Next rest area: turn in about '+d.toFixed(1)+' mi (estimated)';
