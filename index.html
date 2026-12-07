@@ -762,8 +762,11 @@
     } else if(seg){
       P = seg.start; hd = seg.start.hd;
     }
+    if(Date.now()-jamBarT>4000){ jamBarT = Date.now(); jamBarOn = jamClusters().length>0; }
+    if(jamBarOn) code += ' <span class="flash" style="color:#ff5a5f">T</span>';
     return wxLine({tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:P.dir,spd:P.spd,gust:P.gust},hd,code,'');
   }
+  var jamBarT = 0, jamBarOn = false;
   function loadWind(){
     if(!pos || windBusy) return;
     if(windPos && Date.now()-windT<300000 && windPos.distanceTo(pos)<15000) return;
@@ -918,28 +921,22 @@
     };
     bar.appendChild(ag); bar.appendChild(rb); box.appendChild(bar);
     if(routeMeta){
-      head('Traffic');
-      if(sevJam.length) sevJam.forEach(function(r){
+      head('On your route');
+      var all = [];
+      sevJam.forEach(function(r){ all.push({k:'jam',mi:r.mi,r:r}) });
+      sevGust.forEach(function(r){ all.push({k:'wind',mi:r.mi,r:r}) });
+      sevRoute.forEach(function(r){ all.push({k:'alert',mi:r.mi,r:r}) });
+      all.sort(function(x,y){ return x.mi-y.mi });
+      all.forEach(function(it){
+        var r = it.r;
+        if(it.k==='alert'){ row(r,r.col||'#ff5a5f'); return }
         var el = document.createElement('div'); el.className = 'it';
-        var b = document.createElement('b'); b.textContent = '+'+Math.round(r.delay/60)+' min'; b.style.cssText = 'color:#ff5a5f;font-size:17px';
-        var sm = document.createElement('small');
-        sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
+        var b = document.createElement('b'), sm = document.createElement('small');
+        if(it.k==='jam'){ b.textContent = '+'+Math.round(r.delay/60)+' min'; b.style.cssText = 'color:#ff5a5f;font-size:17px'; sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+((r.place||r.st) ? ' · '+(r.place||r.st) : ''); }
+        else { b.innerHTML = fmtWind0(r.w,r.w.hd,true); b.style.fontSize = '17px'; sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+' · '+Math.round(r.len)+' mi'+((r.place||r.st) ? ' · '+(r.place||r.st) : ''); }
         el.appendChild(b); el.appendChild(sm); box.appendChild(el);
       });
-      else { var nj = document.createElement('div'); nj.className = 'it'; nj.innerHTML = '<small>'+(hereKey ? 'No traffic delays ahead.' : 'Traffic needs the HERE key (SET).')+'</small>'; box.appendChild(nj); }
-      if(sevGust.length){
-        head('Wind on your route');
-        sevGust.forEach(function(r){
-          var el = document.createElement('div'); el.className = 'it';
-          var b = document.createElement('b'); b.innerHTML = fmtWind0(r.w,r.w.hd,true); b.style.fontSize = '17px';
-          var sm = document.createElement('small');
-          sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+' · '+Math.round(r.len)+' mi'+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
-          el.appendChild(b); el.appendChild(sm); box.appendChild(el);
-        });
-      }
-      head('On your route');
-      if(sevRoute.length) sevRoute.forEach(function(r){ row(r,r.col||'#ff5a5f') });
-      else { var n = document.createElement('div'); n.className = 'it'; n.innerHTML = '<small>'+(wxState==='ok' ? 'No driver alerts ahead on the route.' : 'Route weather is loading…')+'</small>'; box.appendChild(n); }
+      if(!all.length){ var n = document.createElement('div'); n.className = 'it'; n.innerHTML = '<small>'+(wxState==='ok' ? 'Nothing ahead on the route.' : 'Route weather is loading…')+'</small>'; box.appendChild(n); }
       head('Nationwide');
     }
     if(!sevAll.length && !loading){ var n2 = document.createElement('div'); n2.className = 'it'; n2.innerHTML = '<small>No severe weather alerts active right now.</small>'; box.appendChild(n2); return }
