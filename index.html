@@ -751,17 +751,18 @@
   function wxRouteLine(){
     if(!routeMeta) return RDASH;
     var wb = routeWindBest(); if(!wb) return RDASH;
-    var best = wxNearest(), P = wb.w, hd = wb.h, code = '<span>CL</span>';
-    if(best){
-      // weather exactly where the first event is
+    var best = wxNearest(), gs = wxGustAhead(), seg = gs.length ? gs[0] : null;
+    var P = wb.w, hd = wb.h, code = '<span>CL</span>', at = null;
+    // the first event on the route: a weather alert or a stretch with gusts 30+, whichever is closer
+    if(best && (!seg || best.al<=seg.first)){
       var near = null, nd = 1e18;
       wxWinds.forEach(function(w){ var d = Math.abs(w.al-best.al); if(d<nd){ nd = d; near = w; } });
       if(near){ P = near; hd = near.hd; }
       code = '<span class="flash" style="color:'+WXC[best.color]+'">'+best.type+'</span>';
+    } else if(seg){
+      P = seg.start; hd = seg.start.hd;
     }
-    var gs = wxGustAhead();
-    if(gs.length) code += ' <span class="flash" style="color:#ff5a5f">G'+Math.round(gs[0].g)+'</span>';
-    return wxLine({tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:P.dir,spd:P.spd,gust:P.gust},hd,code,'',true);
+    return wxLine({tF:P.tF,dpF:P.dpF,rh:P.rh,hpa:P.hpa,dir:P.dir,spd:P.spd,gust:P.gust},hd,code,'');
   }
   function loadWind(){
     if(!pos || windBusy) return;
@@ -856,9 +857,13 @@
     return (routeMeta ? 'Route weather' : 'Alerts')+' updated '+(m<1 ? 'just now' : m+' min ago');
   }
   setInterval(function(){ var e = document.getElementById('sevAge'); if(e && document.getElementById('sevPop').classList.contains('open')) e.textContent = sevAgeTxt(routeMeta ? wxState==='loading' : sevBusyF); },15000);
-  var sevRoute = [], sevGust = [];
+  var sevRoute = [], sevGust = [], sevJam = [];
   function sevRouteList(){
-    sevRoute = []; sevGust = [];
+    sevRoute = []; sevGust = []; sevJam = [];
+    jamClusters().slice(0,8).forEach(function(c){
+      var ll = pointAt(c.a);
+      sevJam.push({lat:ll.lat,lng:ll.lng,st:(stateAt(ll.lat,ll.lng)||''),desc:'',mi:c.mi,delay:c.delay});
+    });
     if(!routeMeta || wxState!=='ok') return;
     wxGustAhead().slice(0,12).forEach(function(g){ sevGust.push({w:g.w,lat:g.start.lat,lng:g.start.lng,st:(stateAt(g.start.lat,g.start.lng)||''),desc:'',mi:g.mi,len:g.len}); });
     var a = pos ? snap(pos.lat,pos.lng).along : 0, last = null;
@@ -913,6 +918,15 @@
     };
     bar.appendChild(ag); bar.appendChild(rb); box.appendChild(bar);
     if(routeMeta){
+      head('Traffic');
+      if(sevJam.length) sevJam.forEach(function(r){
+        var el = document.createElement('div'); el.className = 'it';
+        var b = document.createElement('b'); b.textContent = '+'+Math.round(r.delay/60)+' min'; b.style.cssText = 'color:#ff5a5f;font-size:17px';
+        var sm = document.createElement('small');
+        sm.textContent = (r.mi<0.5 ? 'NOW' : Math.round(r.mi)+' mi')+((r.place||r.st) ? ' · '+(r.place||r.st) : '');
+        el.appendChild(b); el.appendChild(sm); box.appendChild(el);
+      });
+      else { var nj = document.createElement('div'); nj.className = 'it'; nj.innerHTML = '<small>'+(hereKey ? 'No traffic delays ahead.' : 'Traffic needs the HERE key (SET).')+'</small>'; box.appendChild(nj); }
       if(sevGust.length){
         head('Wind on your route');
         sevGust.forEach(function(r){
@@ -956,11 +970,11 @@
     var my = ++sevSeq;
     sevRouteList(); sevDist();
     var pick = sevAll.slice(0,15); sevRows = pick;
-    sevGust.concat(sevRoute,pick).forEach(function(x){ if(x.lat!=null && sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]) x.place = sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]; });
+    sevJam.concat(sevGust,sevRoute,pick).forEach(function(x){ if(x.lat!=null && sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]) x.place = sevPl[x.lat.toFixed(2)+','+x.lng.toFixed(2)]; });
     sevRender(box,false); sevButton();
     // upgrade each row to "City, ST" one by one (Nominatim allows ~1 request per second)
     var seq = Promise.resolve();
-    sevGust.concat(sevRoute,pick).forEach(function(x){
+    sevJam.concat(sevGust,sevRoute,pick).forEach(function(x){
       seq = seq.then(function(){
         if(my!==sevSeq || x.lat==null || x.place) return;
         return sevRev(x).then(function(){ if(my===sevSeq) sevRender(box,false); return new Promise(function(r){ setTimeout(r,1100) }); });
@@ -1684,30 +1698,34 @@
       jamData = out; jamUpdate();
     }).catch(function(){});
   }
+  // jams ahead (delay >= JAM_MIN) as clusters along the route, nearest first: [{a,b (m along),delay (s),mi}]
+  function jamClusters(){
+    var out = [];
+    if(!routeMeta || !jamData.length || !cum.length) return out;
+    var a0 = pos ? snap(pos.lat,pos.lng).along : 0, items = [];
+    jamData.forEach(function(j){
+      var p = snap(j.a[0],j.a[1]), q = snap(j.b[0],j.b[1]);
+      if(p.off>250 || q.off>250) return;
+      items.push({a:Math.min(p.along,q.along),b:Math.max(p.along,q.along),delay:j.delay});
+    });
+    items.sort(function(x,y){ return x.a-y.a });
+    var clusters = [];
+    items.forEach(function(it){
+      var c = clusters[clusters.length-1];
+      if(c && it.a-c.b<1600){ c.b = Math.max(c.b,it.b); c.delay += it.delay } else clusters.push({a:it.a,b:it.b,delay:it.delay});
+    });
+    clusters.forEach(function(c){
+      if(c.b>a0 && c.delay>=JAM_MIN*60){ c.mi = Math.max(0,(c.a-a0)/1609.34); out.push(c); }
+    });
+    return out;
+  }
   function jamUpdate(){
     var tx = document.getElementById('traTxt'); if(!tx) return;
-    var txt = 'TRA', jam = false;
-    if(routeMeta && jamData.length && cum.length){
-      var a0 = pos ? snap(pos.lat,pos.lng).along : 0, items = [];
-      jamData.forEach(function(j){
-        var p = snap(j.a[0],j.a[1]), q = snap(j.b[0],j.b[1]);
-        if(p.off>250 || q.off>250) return;
-        items.push({a:Math.min(p.along,q.along),b:Math.max(p.along,q.along),delay:j.delay});
-      });
-      items.sort(function(x,y){ return x.a-y.a });
-      var clusters = [];
-      items.forEach(function(it){
-        var c = clusters[clusters.length-1];
-        if(c && it.a-c.b<1600){ c.b = Math.max(c.b,it.b); c.delay += it.delay } else clusters.push({a:it.a,b:it.b,delay:it.delay});
-      });
-      for(var i=0;i<clusters.length;i++){
-        var c = clusters[i];
-        if(c.b>a0 && c.delay>=JAM_MIN*60){
-          var d = Math.max(0,(c.a-a0)/1609.34);
-          txt = d>=99.5 ? 'T+'+(Math.floor((d+0.5)/100)%10) : 'T'+Math.round(d);
-          jam = true; break;
-        }
-      }
+    var txt = 'TRA', jam = false, cl = jamClusters();
+    if(cl.length){
+      var d = cl[0].mi;
+      txt = d>=99.5 ? 'T+'+(Math.floor((d+0.5)/100)%10) : 'T'+Math.round(d);
+      jam = true;
     }
     tx.textContent = txt;
     traBtn.classList.toggle('jam', jam);
